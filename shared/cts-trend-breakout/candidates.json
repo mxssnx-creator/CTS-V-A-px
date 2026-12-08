@@ -1,0 +1,1354 @@
+{
+  "version": 1,
+  "archiveFolds": [
+    [
+      "2026-10-25T00:00:00.000Z",
+      "2026-10-28T00:00:00.000Z",
+      "2026-10-31T00:00:00.000Z"
+    ],
+    [
+      "2026-10-29T00:00:00.000Z",
+      "2026-11-01T00:00:00.000Z",
+      "2026-11-04T00:00:00.000Z"
+    ],
+    [
+      "2026-11-02T00:00:00.000Z",
+      "2026-11-05T00:00:00.000Z",
+      "2026-11-08T00:00:00.000Z"
+    ]
+  ],
+  "breadthFolds": [
+    [
+      "2026-11-07T17:01:00.000Z",
+      "2026-11-09T17:01:00.000Z",
+      "2026-11-10T17:01:00.000Z"
+    ],
+    [
+      "2026-11-07T17:01:00.000Z",
+      "2026-11-10T17:01:00.000Z",
+      "2026-11-11T17:01:00.000Z"
+    ]
+  ],
+  "costFractions": [
+    0.0011,
+    0.0016
+  ],
+  "brackets": [
+    {
+      "range": "Micro",
+      "targetFraction": 0.003,
+      "stopFraction": 0.003,
+      "holdMinutes": 15
+    },
+    {
+      "range": "Minimal",
+      "targetFraction": 0.006,
+      "stopFraction": 0.004,
+      "holdMinutes": 30
+    },
+    {
+      "range": "Short",
+      "targetFraction": 0.012,
+      "stopFraction": 0.009,
+      "holdMinutes": 60
+    },
+    {
+      "range": "Low-Range",
+      "targetFraction": 0.004,
+      "stopFraction": 0.004,
+      "holdMinutes": 24
+    }
+  ],
+  "baseProfitFactors": {
+    "long": 1.25,
+    "short": 1.15,
+    "negativeLast": 1.15
+  },
+  "candidates": [
+    {
+      "profile": {
+        "family": "trend",
+        "period": 10,
+        "timeframes": [
+          5,
+          15,
+          30
+        ],
+        "feature": "efficiency-strict",
+        "id": "trend/10/5+15+30/efficiency-strict"
+      },
+      "range": "Short",
+      "side": "short",
+      "base": [
+        10,
+        6,
+        1
+      ],
+      "scores": {
+        "0/2/0": {
+          "closes": 12,
+          "net": 0.009151553197599735,
+          "pf": 1.264797843517187,
+          "symbols": [
+            "BCH-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.01710881366270213,
+          "positiveHours": 5,
+          "activeHours": 12
+        },
+        "0/2/1": {
+          "closes": 9,
+          "net": 0.004346616549160756,
+          "pf": 1.149697667509525,
+          "symbols": [
+            "BCH-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0108,
+          "positiveHours": 4,
+          "activeHours": 9
+        },
+        "0/0/0": {
+          "closes": 2,
+          "net": 0.008748074047336876,
+          "pf": 5.065230049626318,
+          "symbols": [
+            "SOL-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0021519259526631244,
+          "positiveHours": 1,
+          "activeHours": 2
+        },
+        "0/1/0": {
+          "closes": 2,
+          "net": 0.004354256776383771,
+          "pf": null,
+          "symbols": [
+            "SOL-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 2,
+          "activeHours": 2
+        },
+        "0/0/1": {
+          "closes": 2,
+          "net": 0.0077480740473368755,
+          "pf": 3.9216781258753035,
+          "symbols": [
+            "SOL-USDT"
+          ],
+          "maxSymbolDrawdown": 0.002651925952663124,
+          "positiveHours": 1,
+          "activeHours": 2
+        },
+        "0/1/1": {
+          "closes": 3,
+          "net": -0.0019979099677924503,
+          "pf": 0.6497346152247743,
+          "symbols": [
+            "SOL-USDT"
+          ],
+          "maxSymbolDrawdown": 0.00570398918829664,
+          "positiveHours": 1,
+          "activeHours": 3
+        },
+        "1/1/0": {
+          "closes": 5,
+          "net": 0.012424266644209318,
+          "pf": 3.3432858700717785,
+          "symbols": [
+            "CELR-USDT",
+            "CTSI-USDT",
+            "KSM-USDT",
+            "MANA-USDT",
+            "UNI-USDT"
+          ],
+          "maxSymbolDrawdown": 0.00338440890919468,
+          "positiveHours": 3,
+          "activeHours": 5
+        },
+        "1/0/0": {
+          "closes": 1,
+          "net": 0.0033900577293135455,
+          "pf": null,
+          "symbols": [
+            "KSM-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        },
+        "1/1/1": {
+          "closes": 1,
+          "net": -0.0038844089091946794,
+          "pf": 0.0,
+          "symbols": [
+            "MANA-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0038844089091946794,
+          "positiveHours": 0,
+          "activeHours": 1
+        }
+      },
+      "positiveFolds": 5,
+      "positiveStressFolds": 2
+    },
+    {
+      "profile": {
+        "family": "breakout",
+        "period": 20,
+        "timeframes": [
+          1
+        ],
+        "feature": "recent-activity",
+        "id": "breakout/20/1/recent-activity"
+      },
+      "range": "Short",
+      "side": "short",
+      "base": [
+        10,
+        6,
+        1
+      ],
+      "scores": {
+        "0/0/0": {
+          "closes": 10,
+          "net": 0.006310138318903938,
+          "pf": 1.224652131735274,
+          "symbols": [
+            "BCH-USDT",
+            "SOL-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0101,
+          "positiveHours": 5,
+          "activeHours": 10
+        },
+        "0/0/1": {
+          "closes": 8,
+          "net": -0.001750339206414063,
+          "pf": 0.9325411858675264,
+          "symbols": [
+            "BCH-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0106,
+          "positiveHours": 4,
+          "activeHours": 8
+        },
+        "0/2/0": {
+          "closes": 5,
+          "net": 0.0018955641164214929,
+          "pf": 1.1288660139633806,
+          "symbols": [
+            "SOL-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.009880182655667612,
+          "positiveHours": 2,
+          "activeHours": 5
+        },
+        "0/2/1": {
+          "closes": 4,
+          "net": 0.0020827024338659385,
+          "pf": 1.154018295592364,
+          "symbols": [
+            "SOL-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.008193044338223165,
+          "positiveHours": 2,
+          "activeHours": 4
+        },
+        "1/0/0": {
+          "closes": 4,
+          "net": 0.032036188228049475,
+          "pf": 49.26095224842901,
+          "symbols": [
+            "AAVE-USDT",
+            "BAT-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0006638117719505281,
+          "positiveHours": 3,
+          "activeHours": 4
+        },
+        "1/1/0": {
+          "closes": 12,
+          "net": 0.007217160926322942,
+          "pf": 1.198720459782722,
+          "symbols": [
+            "AAVE-USDT",
+            "BAT-USDT",
+            "DOT-USDT",
+            "VET-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.011654057327412226,
+          "positiveHours": 5,
+          "activeHours": 12
+        },
+        "1/1/1": {
+          "closes": 10,
+          "net": 0.006681260945235697,
+          "pf": 1.194482441522402,
+          "symbols": [
+            "AAVE-USDT",
+            "BAT-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.013154057327412226,
+          "positiveHours": 5,
+          "activeHours": 10
+        },
+        "1/0/1": {
+          "closes": 2,
+          "net": 0.009236188228049471,
+          "pf": 8.936152950721391,
+          "symbols": [
+            "BAT-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0011638117719505279,
+          "positiveHours": 1,
+          "activeHours": 2
+        }
+      },
+      "positiveFolds": 4,
+      "positiveStressFolds": 3
+    },
+    {
+      "profile": {
+        "family": "trend",
+        "period": 20,
+        "timeframes": [
+          5,
+          15
+        ],
+        "feature": "efficiency",
+        "id": "trend/20/5+15/efficiency"
+      },
+      "range": "Short",
+      "side": "short",
+      "base": [
+        10,
+        6,
+        1
+      ],
+      "scores": {
+        "0/2/0": {
+          "closes": 7,
+          "net": 0.018263525861659042,
+          "pf": 2.76402087863829,
+          "symbols": [
+            "BCH-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.005204883974197948,
+          "positiveHours": 4,
+          "activeHours": 7
+        },
+        "0/0/0": {
+          "closes": 6,
+          "net": 0.02564409869869458,
+          "pf": 3.539019673138077,
+          "symbols": [
+            "SOL-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0101,
+          "positiveHours": 5,
+          "activeHours": 6
+        },
+        "0/0/1": {
+          "closes": 6,
+          "net": 0.022644098698694576,
+          "pf": 3.136235726291941,
+          "symbols": [
+            "SOL-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0106,
+          "positiveHours": 5,
+          "activeHours": 6
+        },
+        "0/2/1": {
+          "closes": 4,
+          "net": 0.005057879605505361,
+          "pf": 1.558921262594481,
+          "symbols": [
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.005704883974197948,
+          "positiveHours": 2,
+          "activeHours": 4
+        },
+        "1/1/0": {
+          "closes": 4,
+          "net": 0.0003344526770828315,
+          "pf": 1.0221525450734092,
+          "symbols": [
+            "VET-USDT",
+            "XRP-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0101,
+          "positiveHours": 2,
+          "activeHours": 3
+        },
+        "1/1/1": {
+          "closes": 3,
+          "net": 0.0038321615847736416,
+          "pf": 1.3615246778088341,
+          "symbols": [
+            "VET-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0106,
+          "positiveHours": 1,
+          "activeHours": 2
+        },
+        "1/0/0": {
+          "closes": 1,
+          "net": 0.0031408039089149027,
+          "pf": null,
+          "symbols": [
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        }
+      },
+      "positiveFolds": 4,
+      "positiveStressFolds": 3
+    },
+    {
+      "profile": {
+        "family": "trend",
+        "period": 10,
+        "timeframes": [
+          5,
+          15
+        ],
+        "feature": "efficiency-strict",
+        "id": "trend/10/5+15/efficiency-strict"
+      },
+      "range": "Short",
+      "side": "short",
+      "base": [
+        10,
+        6,
+        1
+      ],
+      "scores": {
+        "0/0/0": {
+          "closes": 6,
+          "net": 0.005029874839219163,
+          "pf": 1.299930667839152,
+          "symbols": [
+            "SOL-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.013361383285302465,
+          "positiveHours": 2,
+          "activeHours": 6
+        },
+        "0/0/1": {
+          "closes": 5,
+          "net": 0.00579125812452163,
+          "pf": 1.385858999546359,
+          "symbols": [
+            "SOL-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0106,
+          "positiveHours": 2,
+          "activeHours": 5
+        },
+        "0/2/0": {
+          "closes": 6,
+          "net": 0.015432903574658135,
+          "pf": 4.040820817304321,
+          "symbols": [
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.002535568316162872,
+          "positiveHours": 3,
+          "activeHours": 6
+        },
+        "0/2/1": {
+          "closes": 4,
+          "net": 0.009629756759798108,
+          "pf": 3.7205205302716977,
+          "symbols": [
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0021988536230643334,
+          "positiveHours": 2,
+          "activeHours": 4
+        },
+        "1/0/0": {
+          "closes": 9,
+          "net": 0.00052814443062911,
+          "pf": 1.0196370919313442,
+          "symbols": [
+            "ALGO-USDT",
+            "CELR-USDT",
+            "DYDX-USDT",
+            "KSM-USDT",
+            "MANA-USDT",
+            "UNI-USDT"
+          ],
+          "maxSymbolDrawdown": 0.012306194690265516,
+          "positiveHours": 4,
+          "activeHours": 9
+        },
+        "1/0/1": {
+          "closes": 5,
+          "net": -0.017434484234229535,
+          "pf": 0.09042935259706203,
+          "symbols": [
+            "ALGO-USDT",
+            "DYDX-USDT"
+          ],
+          "maxSymbolDrawdown": 0.013306194690265515,
+          "positiveHours": 1,
+          "activeHours": 5
+        },
+        "1/1/0": {
+          "closes": 4,
+          "net": 0.012942683785504306,
+          "pf": 2.281453840148941,
+          "symbols": [
+            "KSM-USDT",
+            "UNI-USDT",
+            "ZRX-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0101,
+          "positiveHours": 3,
+          "activeHours": 4
+        },
+        "1/1/1": {
+          "closes": 3,
+          "net": 0.004193293933224351,
+          "pf": 1.395593767285316,
+          "symbols": [
+            "UNI-USDT",
+            "ZRX-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0106,
+          "positiveHours": 2,
+          "activeHours": 3
+        }
+      },
+      "positiveFolds": 4,
+      "positiveStressFolds": 3
+    },
+    {
+      "profile": {
+        "family": "breakout",
+        "period": 10,
+        "timeframes": [
+          5,
+          15
+        ],
+        "feature": "plain",
+        "id": "breakout/10/5+15/plain"
+      },
+      "range": "Short",
+      "side": "short",
+      "base": [
+        10,
+        6,
+        1
+      ],
+      "scores": {
+        "0/0/0": {
+          "closes": 4,
+          "net": 0.02478178075781873,
+          "pf": 618.8279769244981,
+          "symbols": [
+            "BCH-USDT",
+            "SOL-USDT"
+          ],
+          "maxSymbolDrawdown": 4.01111339780704e-05,
+          "positiveHours": 3,
+          "activeHours": 4
+        },
+        "0/0/1": {
+          "closes": 5,
+          "net": 0.03318178075781873,
+          "pf": 62.435098575779364,
+          "symbols": [
+            "BCH-USDT",
+            "SOL-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0005401111339780704,
+          "positiveHours": 4,
+          "activeHours": 5
+        },
+        "0/1/0": {
+          "closes": 2,
+          "net": 0.0026918694417485747,
+          "pf": null,
+          "symbols": [
+            "SOL-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 2,
+          "activeHours": 2
+        },
+        "0/2/0": {
+          "closes": 3,
+          "net": 0.006997217130561419,
+          "pf": 6.515490162867465,
+          "symbols": [
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0012686482840037587,
+          "positiveHours": 2,
+          "activeHours": 3
+        },
+        "0/2/1": {
+          "closes": 3,
+          "net": 0.005497217130561421,
+          "pf": 4.108146023310613,
+          "symbols": [
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0017686482840037583,
+          "positiveHours": 2,
+          "activeHours": 3
+        },
+        "1/0/0": {
+          "closes": 18,
+          "net": 0.011181184226869124,
+          "pf": 1.3493605598494411,
+          "symbols": [
+            "AAVE-USDT",
+            "ALGO-USDT",
+            "AVAX-USDT",
+            "CELR-USDT",
+            "CVC-USDT",
+            "DOT-USDT",
+            "KSM-USDT",
+            "LINK-USDT",
+            "VET-USDT",
+            "XTZ-USDT",
+            "ZEC-USDT",
+            "ZRX-USDT"
+          ],
+          "maxSymbolDrawdown": 0.010275112827671363,
+          "positiveHours": 7,
+          "activeHours": 18
+        },
+        "1/1/0": {
+          "closes": 8,
+          "net": -0.025955101112852215,
+          "pf": 0.37093617248146105,
+          "symbols": [
+            "ADA-USDT",
+            "ALGO-USDT",
+            "AVAX-USDT",
+            "BAT-USDT",
+            "LINK-USDT",
+            "SOL-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.010959884891549108,
+          "positiveHours": 3,
+          "activeHours": 8
+        },
+        "1/1/1": {
+          "closes": 5,
+          "net": -0.03214007800780824,
+          "pf": 0.0,
+          "symbols": [
+            "ADA-USDT",
+            "ALGO-USDT",
+            "AVAX-USDT",
+            "BAT-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0106,
+          "positiveHours": 0,
+          "activeHours": 5
+        },
+        "1/0/1": {
+          "closes": 10,
+          "net": 0.009174237531271442,
+          "pf": 1.4572974167097834,
+          "symbols": [
+            "ALGO-USDT",
+            "AVAX-USDT",
+            "CELR-USDT",
+            "CVC-USDT",
+            "DOT-USDT",
+            "KSM-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.011275112827671362,
+          "positiveHours": 3,
+          "activeHours": 10
+        }
+      },
+      "positiveFolds": 4,
+      "positiveStressFolds": 3
+    },
+    {
+      "profile": {
+        "family": "trend",
+        "period": 40,
+        "timeframes": [
+          1
+        ],
+        "feature": "drawdown-recovery-strict",
+        "id": "trend/40/1/drawdown-recovery-strict"
+      },
+      "range": "Short",
+      "side": "short",
+      "base": [
+        10,
+        6,
+        1
+      ],
+      "scores": {
+        "0/0/0": {
+          "closes": 13,
+          "net": 0.016143261179051384,
+          "pf": 1.391836279569374,
+          "symbols": [
+            "BCH-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.015491845493562318,
+          "positiveHours": 8,
+          "activeHours": 13
+        },
+        "0/1/0": {
+          "closes": 2,
+          "net": -0.004620735022866328,
+          "pf": 0.0,
+          "symbols": [
+            "BCH-USDT"
+          ],
+          "maxSymbolDrawdown": 0.004620735022866328,
+          "positiveHours": 0,
+          "activeHours": 2
+        },
+        "0/2/0": {
+          "closes": 10,
+          "net": 0.022413085228202498,
+          "pf": 1.974232217622877,
+          "symbols": [
+            "BCH-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.013828552653195282,
+          "positiveHours": 5,
+          "activeHours": 10
+        },
+        "0/0/1": {
+          "closes": 9,
+          "net": 0.007183329242737978,
+          "pf": 1.2170255955145162,
+          "symbols": [
+            "BCH-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.016491845493562318,
+          "positiveHours": 5,
+          "activeHours": 9
+        },
+        "0/1/1": {
+          "closes": 1,
+          "net": -0.004055795677799521,
+          "pf": 0.0,
+          "symbols": [
+            "BCH-USDT"
+          ],
+          "maxSymbolDrawdown": 0.004055795677799521,
+          "positiveHours": 0,
+          "activeHours": 1
+        },
+        "0/2/1": {
+          "closes": 3,
+          "net": -0.004428552653195281,
+          "pf": 0.7013496356138973,
+          "symbols": [
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.014828552653195281,
+          "positiveHours": 1,
+          "activeHours": 3
+        },
+        "1/1/0": {
+          "closes": 8,
+          "net": 0.014149745868741754,
+          "pf": 1.5733431267725306,
+          "symbols": [
+            "BAT-USDT",
+            "BCH-USDT",
+            "DASH-USDT",
+            "SOL-USDT",
+            "XLM-USDT"
+          ],
+          "maxSymbolDrawdown": 0.013688223215364016,
+          "positiveHours": 4,
+          "activeHours": 8
+        },
+        "1/1/1": {
+          "closes": 3,
+          "net": 0.02642911361209233,
+          "pf": null,
+          "symbols": [
+            "BAT-USDT",
+            "DASH-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 3,
+          "activeHours": 3
+        },
+        "1/0/0": {
+          "closes": 12,
+          "net": 0.0005708752863029312,
+          "pf": 1.011877375361356,
+          "symbols": [
+            "BCH-USDT",
+            "CELR-USDT",
+            "DASH-USDT",
+            "DOT-USDT",
+            "MANA-USDT",
+            "SKL-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0202,
+          "positiveHours": 4,
+          "activeHours": 10
+        },
+        "1/0/1": {
+          "closes": 9,
+          "net": -0.0018032820170677394,
+          "pf": 0.9519614805541168,
+          "symbols": [
+            "BCH-USDT",
+            "CELR-USDT",
+            "DOT-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0212,
+          "positiveHours": 3,
+          "activeHours": 7
+        }
+      },
+      "positiveFolds": 4,
+      "positiveStressFolds": 2
+    },
+    {
+      "profile": {
+        "family": "breakout",
+        "period": 20,
+        "timeframes": [
+          1,
+          15
+        ],
+        "feature": "combined",
+        "id": "breakout/20/1+15/combined"
+      },
+      "range": "Minimal",
+      "side": "short",
+      "base": [
+        10,
+        6,
+        1
+      ],
+      "scores": {
+        "0/0/0": {
+          "closes": 7,
+          "net": -0.005700000000000002,
+          "pf": 0.7205882352941175,
+          "symbols": [
+            "BCH-USDT",
+            "SOL-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0102,
+          "positiveHours": 2,
+          "activeHours": 6
+        },
+        "0/1/0": {
+          "closes": 1,
+          "net": 0.00023977364876769471,
+          "pf": null,
+          "symbols": [
+            "BCH-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        },
+        "0/0/1": {
+          "closes": 6,
+          "net": -0.0136,
+          "pf": 0.3928571428571429,
+          "symbols": [
+            "BCH-USDT",
+            "SOL-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0112,
+          "positiveHours": 1,
+          "activeHours": 5
+        },
+        "0/2/0": {
+          "closes": 1,
+          "net": 0.0049,
+          "pf": null,
+          "symbols": [
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        },
+        "1/0/0": {
+          "closes": 1,
+          "net": 0.0049,
+          "pf": null,
+          "symbols": [
+            "BAT-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        },
+        "1/1/0": {
+          "closes": 1,
+          "net": 0.0008537609899056285,
+          "pf": null,
+          "symbols": [
+            "BAT-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        },
+        "1/0/1": {
+          "closes": 1,
+          "net": 0.0044,
+          "pf": null,
+          "symbols": [
+            "BAT-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        },
+        "1/1/1": {
+          "closes": 1,
+          "net": 0.00035376098990562844,
+          "pf": null,
+          "symbols": [
+            "BAT-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        }
+      },
+      "positiveFolds": 4,
+      "positiveStressFolds": 2
+    },
+    {
+      "profile": {
+        "family": "breakout",
+        "period": 10,
+        "timeframes": [
+          1,
+          5
+        ],
+        "feature": "recent-return",
+        "id": "breakout/10/1+5/recent-return"
+      },
+      "range": "Short",
+      "side": "short",
+      "base": [
+        10,
+        6,
+        1
+      ],
+      "scores": {
+        "0/0/0": {
+          "closes": 2,
+          "net": 0.0016887070571120835,
+          "pf": 1.4250094454659474,
+          "symbols": [
+            "BCH-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.003973340063679564,
+          "positiveHours": 1,
+          "activeHours": 2
+        },
+        "0/1/0": {
+          "closes": 1,
+          "net": 0.0032258832011535683,
+          "pf": null,
+          "symbols": [
+            "BCH-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        },
+        "0/2/0": {
+          "closes": 5,
+          "net": 0.016090371592476543,
+          "pf": 2.7189796225059943,
+          "symbols": [
+            "BCH-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.008110887495876084,
+          "positiveHours": 3,
+          "activeHours": 5
+        },
+        "0/0/1": {
+          "closes": 1,
+          "net": 0.005162047120791648,
+          "pf": null,
+          "symbols": [
+            "BCH-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        },
+        "0/2/1": {
+          "closes": 5,
+          "net": 0.01359037159247654,
+          "pf": 2.3117587242649265,
+          "symbols": [
+            "BCH-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.008610887495876084,
+          "positiveHours": 3,
+          "activeHours": 5
+        },
+        "1/0/0": {
+          "closes": 8,
+          "net": 0.01992388661209744,
+          "pf": 1.9863310204008635,
+          "symbols": [
+            "1INCH-USDT",
+            "AAVE-USDT",
+            "CELR-USDT",
+            "SKL-USDT",
+            "SNX-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0101,
+          "positiveHours": 6,
+          "activeHours": 8
+        },
+        "1/1/0": {
+          "closes": 13,
+          "net": -0.06059747278974745,
+          "pf": 0.2645712212027033,
+          "symbols": [
+            "1INCH-USDT",
+            "AAVE-USDT",
+            "BAT-USDT",
+            "CELR-USDT",
+            "DASH-USDT",
+            "SKL-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0202,
+          "positiveHours": 2,
+          "activeHours": 13
+        },
+        "1/0/1": {
+          "closes": 8,
+          "net": -0.0044595624716143555,
+          "pf": 0.8478723322659351,
+          "symbols": [
+            "1INCH-USDT",
+            "CELR-USDT",
+            "SNX-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0106,
+          "positiveHours": 3,
+          "activeHours": 8
+        },
+        "1/1/1": {
+          "closes": 8,
+          "net": -0.02795093594417926,
+          "pf": 0.426658475312482,
+          "symbols": [
+            "AAVE-USDT",
+            "BAT-USDT",
+            "CELR-USDT",
+            "DASH-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.012119172324603923,
+          "positiveHours": 2,
+          "activeHours": 8
+        }
+      },
+      "positiveFolds": 4,
+      "positiveStressFolds": 2
+    },
+    {
+      "profile": {
+        "family": "breakout",
+        "period": 40,
+        "timeframes": [
+          1,
+          5
+        ],
+        "feature": "plain",
+        "id": "breakout/40/1+5/plain"
+      },
+      "range": "Short",
+      "side": "short",
+      "base": [
+        20,
+        9,
+        2
+      ],
+      "scores": {
+        "0/0/0": {
+          "closes": 1,
+          "net": 0.005469380704377847,
+          "pf": null,
+          "symbols": [
+            "SOL-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        },
+        "0/2/0": {
+          "closes": 4,
+          "net": 0.005803505812775514,
+          "pf": 4.43032474357119,
+          "symbols": [
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0016918240244314857,
+          "positiveHours": 2,
+          "activeHours": 4
+        },
+        "1/0/0": {
+          "closes": 2,
+          "net": 0.003458814705015724,
+          "pf": 3.198500578076091,
+          "symbols": [
+            "CELR-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0015732607666824152,
+          "positiveHours": 1,
+          "activeHours": 2
+        },
+        "1/0/1": {
+          "closes": 2,
+          "net": 0.0024588147050157248,
+          "pf": 2.18596499993113,
+          "symbols": [
+            "CELR-USDT"
+          ],
+          "maxSymbolDrawdown": 0.002073260766682415,
+          "positiveHours": 1,
+          "activeHours": 2
+        },
+        "1/1/0": {
+          "closes": 1,
+          "net": 0.0109,
+          "pf": null,
+          "symbols": [
+            "XTZ-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        }
+      },
+      "positiveFolds": 4,
+      "positiveStressFolds": 1
+    },
+    {
+      "profile": {
+        "family": "breakout",
+        "period": 10,
+        "timeframes": [
+          1,
+          5
+        ],
+        "feature": "recent-return",
+        "id": "breakout/10/1+5/recent-return"
+      },
+      "range": "Short",
+      "side": "short",
+      "base": [
+        20,
+        9,
+        2
+      ],
+      "scores": {
+        "0/0/0": {
+          "closes": 2,
+          "net": 0.0008000000000000004,
+          "pf": 1.0792079207920793,
+          "symbols": [
+            "SOL-USDT",
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0101,
+          "positiveHours": 1,
+          "activeHours": 2
+        },
+        "0/2/0": {
+          "closes": 3,
+          "net": 0.0019373851183879017,
+          "pf": 1.1918203087512773,
+          "symbols": [
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0101,
+          "positiveHours": 2,
+          "activeHours": 3
+        },
+        "1/0/0": {
+          "closes": 4,
+          "net": 0.016660351600498127,
+          "pf": null,
+          "symbols": [
+            "CELR-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 4,
+          "activeHours": 4
+        },
+        "1/1/0": {
+          "closes": 3,
+          "net": 0.001089532190829046,
+          "pf": 1.1078744743395095,
+          "symbols": [
+            "CELR-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0101,
+          "positiveHours": 2,
+          "activeHours": 3
+        },
+        "1/0/1": {
+          "closes": 3,
+          "net": 0.010125382275344789,
+          "pf": null,
+          "symbols": [
+            "CELR-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 3,
+          "activeHours": 3
+        },
+        "1/1/1": {
+          "closes": 3,
+          "net": -0.00041046780917095536,
+          "pf": 0.9620305229693447,
+          "symbols": [
+            "CELR-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0106,
+          "positiveHours": 1,
+          "activeHours": 3
+        }
+      },
+      "positiveFolds": 4,
+      "positiveStressFolds": 1
+    },
+    {
+      "profile": {
+        "family": "trend",
+        "period": 10,
+        "timeframes": [
+          1,
+          5
+        ],
+        "feature": "efficiency",
+        "id": "trend/10/1+5/efficiency"
+      },
+      "range": "Minimal",
+      "side": "short",
+      "base": [
+        20,
+        9,
+        2
+      ],
+      "scores": {
+        "0/0/0": {
+          "closes": 2,
+          "net": 0.004197618367929508,
+          "pf": 6.976264435554365,
+          "symbols": [
+            "SOL-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0007023816320704916,
+          "positiveHours": 1,
+          "activeHours": 2
+        },
+        "0/2/0": {
+          "closes": 1,
+          "net": 0.0049,
+          "pf": null,
+          "symbols": [
+            "XRP-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        },
+        "1/0/0": {
+          "closes": 5,
+          "net": 0.004499999999999999,
+          "pf": 1.441176470588235,
+          "symbols": [
+            "AAVE-USDT",
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0102,
+          "positiveHours": 1,
+          "activeHours": 2
+        },
+        "1/1/0": {
+          "closes": 1,
+          "net": 0.0049,
+          "pf": null,
+          "symbols": [
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0,
+          "positiveHours": 1,
+          "activeHours": 1
+        },
+        "1/0/1": {
+          "closes": 1,
+          "net": -0.0056,
+          "pf": 0.0,
+          "symbols": [
+            "ZEC-USDT"
+          ],
+          "maxSymbolDrawdown": 0.0056,
+          "positiveHours": 0,
+          "activeHours": 1
+        }
+      },
+      "positiveFolds": 4,
+      "positiveStressFolds": 0
+    }
+  ]
+}
