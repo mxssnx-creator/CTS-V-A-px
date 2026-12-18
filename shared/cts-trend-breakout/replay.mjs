@@ -2,12 +2,17 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { signalProfiles, observeMinute, directionFor } from './signals.mjs'
 
-const [, , directory, output, mode] = process.argv
-if (!directory || !output || !['archive', 'breadth'].includes(mode)) {
-  throw new Error('Usage: node replay.mjs <candle-directory> <result.json> <archive|breadth>')
+import { replayStages } from './progression.mjs'
+import { rangeProfiles, rangeDirection, addToBasket, adaptiveProfiles, controls, adaptiveDirection } from './adaptive.mjs'
+
+const [, , directory, output, mode, suite] = process.argv
+if (!directory || !output || !['archive', 'breadth', '48h', '72h'].includes(mode)) {
+  throw new Error('Usage: node replay.mjs <candle-directory> <result.json> <archive|breadth|48h|72h> [adaptive|staged]')
 }
 const minute = 60_000, day = 1440 * minute
-const profiles = signalProfiles()
+const staged = suite === 'staged'
+if (suite && !staged && suite !== 'adaptive') throw Error('Unknown suite')
+const profiles = staged ? [...adaptiveProfiles, ...rangeProfiles] : suite ? [...controls, ...adaptiveProfiles] : signalProfiles()
 const ranges = [['Micro', .003, .003, 15], ['Minimal', .006, .004, 30],
   ['Short', .012, .009, 60], ['Low-Range', .004, .004, 24]]
 const costs = [0.0011, 0.0016]
@@ -88,16 +93,25 @@ function score(tape, fold, cost) {
 const entries = []
 const files = readdirSync(directory).filter(name => name.endsWith('-USDT.json')).sort()
 if (!files.length) throw Error('Expected at least one SYMBOL-USDT.json one-minute candle array')
+// Build a small synchronized cross-section without keeping all OHLCV tapes in memory.
+const peers = new Map()
+if (suite) for (const file of files) {
+  const state = {}
+  for (const bar of JSON.parse(readFileSync(join(directory, file), 'utf8'))) {
+    observeMinute(state, bar)
+    addToBasket(peers, state)
+  }
+}
 for (const file of files) {
   const symbol = file.slice(0, -5)
   const bars = JSON.parse(readFileSync(join(directory, file), 'utf8'))
-  if (!Array.isArray(bars) || bars.length < 5760 || bars.some((bar, i) =>
+  if (!Array.isArray(bars) || (mode === '48h' ? bars.length !== 2880 : mode === '72h' ? bars.length !== 4320 : bars.length < 5760) || bars.some((bar, i) =>
     ![bar.timestamp, bar.open, bar.high, bar.low, bar.close, bar.volume].every(Number.isFinite) ||
     bar.timestamp % minute || bar.low <= 0 || bar.volume < 0 ||
     bar.high < Math.max(bar.open, bar.close) || bar.low > Math.min(bar.open, bar.close) ||
     (i > 0 && bar.timestamp !== bars[i - 1].timestamp + minute))) throw Error('Invalid 1-minute candle tape for ' + symbol)
   const o = bars[0].timestamp
-  const folds = mode === 'archive' ? archiveFolds.map(fold => fold.map(t => (t - o) / minute))
+  const folds = mode === '48h' ? [[0, 1440, 2880]] : mode === '72h' ? [[0, 2880, 4320]] : mode === 'archive' ? archiveFolds.map(fold => fold.map(t => (t - o) / minute))
     : [[0, bars.length - 2880, bars.length - 1440], [0, bars.length - 1440, bars.length]]
   if (folds.some(([start,,end]) => start < 0 || end > bars.length)) throw Error('Archive fold outside candle tape for ' + symbol)
   const state = {}
@@ -107,16 +121,32 @@ for (const file of files) {
     profiles.forEach((profile, p) => {
       // Trigger on the close of the primary timeframe. The next one-minute open fills.
       if ((bar.timestamp + minute) % (profile.timeframes[0] * minute) === 0) {
-        signals[p][i] = directionFor(state, profile)
+        signals[p][i] = profile.range ? rangeDirection(state, profile) : suite ? adaptiveDirection(state, profile, peers) : directionFor(state, profile)
       }
     })
   })
   const results = {}
+  const diagnostics = {}
   for (const [profileIndex, tape] of signals.entries()) {
     for (const [name, target, stop, hold] of ranges) {
+      if (profiles[profileIndex].range && profiles[profileIndex].range !== name) continue
       folds.forEach((fold, f) => {
         directionalTapes(bars, tape, target, stop, hold, fold[0]).forEach((sideTape, side) => {
+          if (suite) {
+            const [, from, end] = fold
+            const closed = sideTape.filter(([entry, exit]) => entry >= from && exit < end)
+            diagnostics[[profileIndex, name, side, f].join('|')] = {
+              closed: closed.length,
+              prehistory: sideTape.filter(([, exit]) => exit < from).length,
+              rawNet: costs.map(cost => closed.reduce((sum, trade) => sum + trade[2] - cost, 0))
+            }
+          }
           costs.forEach((cost, c) => {
+            if (staged) {
+              const floor = { Micro: 1.05, Minimal: 1.08, Short: 1.12, 'Low-Range': 1.05 }[name]
+              results[[profileIndex, name, side, c, f].join('|')] = replayStages(sideTape, fold, cost, floor)
+              return
+            }
             score(sideTape, fold, cost).forEach((item, w) => {
               if (item.n) (results[[profileIndex, name, side, c, w].join('|')] ??= {})[f] = item
             })
@@ -125,7 +155,8 @@ for (const file of files) {
       })
     }
   }
-  entries.push({ symbol, folds: folds.map(fold => fold.map(i => new Date(o + i * minute).toISOString())), results })
+  entries.push({ symbol, ...(suite ? { diagnostics, triggers: signals.map(tape => tape.reduce((n, d) => n + Math.abs(d), 0)) } : {}), folds: folds.map(fold => fold.map(i => new Date(o + i * minute).toISOString())), results })
   console.log(symbol, Object.keys(results).length)
 }
-writeFileSync(output, JSON.stringify({ profiles, ranges, costs, windows, entries }))
+writeFileSync(output, JSON.stringify({ profiles, ranges, costs, ...(staged ? { suite } : { windows }), entries },
+  (_, value) => value === Infinity ? 'Infinity' : value))
