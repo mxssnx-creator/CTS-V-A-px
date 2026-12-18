@@ -4,7 +4,7 @@ import { grids, StageBook, replayStages } from './progression.mjs'
 import { rangeProfiles } from './adaptive.mjs'
 
 test('exact signed grids, one zero identity and two final windows', () => {
-  assert.deepEqual(grids.map(g => new Set(g.map(p => p.id)).size), [390, 234, 234, 2])
+  assert.deepEqual(grids.map(g => new Set(g.map(p => p.id)).size), [630, 378, 378, 2])
   assert.deepEqual(grids[3].map(p => p.long), [12, 24])
   assert.deepEqual([...new Set(grids[0].map(p => p.short))], [0, 4, 8, 12, -4, -8])
   assert.equal(new Set(rangeProfiles.map(p => p.id)).size, 6)
@@ -42,6 +42,8 @@ test('compressed histories agree with a disjoint independent reference, includin
       const ok = [p.last, p.short, p.long].every(n => {
         if (!n) return true
         const part = history.slice(offset, offset += Math.abs(n)).map(x => x * Math.sign(n))
+        if (p.type === 'Pause' && offset === Math.abs(p.last) && n === p.last)
+          return part.length === Math.abs(n) && !part.every(v => v > 0)
         const g = part.reduce((s, x) => s + Math.max(x, 0), 0)
         const l = part.reduce((s, x) => s + Math.max(-x, 0), 0)
         return part.length === Math.abs(n) && g > l && g >= 1.05 * l
@@ -68,4 +70,72 @@ test('final gate uses strictly earlier closes, charges once and counts one order
   assert.ok(result.lanes[3].passed > 2)
   assert.equal(result.lanes[3].validationPF, Infinity)
   assert.throws(() => replayStages([[0, 2, 1], [1, 3, 1]], [0, 0, 4], 0, 1))
+})
+
+import { matchGrid, originalGrids } from './progression.mjs'
+import { batch } from './batch.mjs'
+
+test('Pause covers every signed length and every long/short pair exactly once outside Final', () => {
+  for (const [depth, group] of grids.entries()) {
+    const ids = group.filter(x => x.type === 'Pause').map(x => x.id)
+    if (depth === 3) { assert.deepEqual(ids, []); continue }
+    const pairs = originalGrids[depth].filter(x => x.last === 0)
+    assert.deepEqual(ids, pairs.flatMap(p => [1,2,3,4,-1,-2,-3,-4].map(n => 'Pause/' + [p.long,p.short,n].join('/'))))
+  }
+})
+
+test('Pause veto uses only the newest streak, reserves its window and never reverses settlement', () => {
+  function accepted(values) {
+    const out = new Map()
+    matchGrid(grids[0], values.length, i => values[i], 1.05, (p,g,l) => out.set(p.id,[g,l]))
+    return out
+  }
+  for (const sign of [-1, 1]) for (let n = 1; n <= 4; n++) {
+    const id = 'Pause/10/-4/' + sign * n
+    const a = [...Array(n).fill(sign * 100), ...Array(4).fill(-1), ...Array(10).fill(2)]
+    assert.equal(accepted(a).has(id), false)
+    a[0] = 0
+    assert.deepEqual(accepted(a).get(id), [24,0])
+    assert.equal(accepted(a.slice(0,-1)).has(id), false)
+    a[n] = 10
+    assert.equal(accepted(a).has(id), false)
+  }
+})
+
+test('parent closes resume an idle Pause path without copying an open sibling', () => {
+  const b = make(), path = ['Pause/10/0/-1']
+  for (let i=0;i<11;i++) { b.open(i); b.close(i,1) }
+  b.open(11,2); b.open(12)
+  b.close(12,-1)
+  b.open(13)
+  assert.deepEqual(b.inspect(path), { pending:[11],history:[-1] })
+  assert.deepEqual(b.inspect(['Pause/10/0/1']).pending,[13])
+  b.close(13,1)
+  b.open(14)
+  assert.deepEqual(b.inspect(path), { pending:[11,14],history:[-1] })
+  assert.equal(b.close(12,1),false)
+  b.close(11,2)
+  assert.deepEqual(b.inspect(path), { pending:[14],history:[4,-1] })
+})
+
+test('legacy execution admissions survive and exact stage weights match batch with Pause on and off', () => {
+  const tape = Array.from({length:36},(_,i)=>[i,i,i%5===3 ? -1 : 2])
+  let previous = []
+  for (const pause of [false,true]) {
+    const book = new StageBook([1,1,1,1], null, {pause})
+    const expected = batch(tape,[0,0,36],0,1,{trace:true,pause})
+    const indices = []
+    for (const [id,,v] of tape) {
+      if (book.open(id)[3]) indices.push(id)
+      book.close(id,v)
+    }
+    assert.deepEqual(indices,expected.indices)
+    assert.equal(indices.length,expected.selected.closes)
+    for (const id of previous) assert.ok(indices.includes(id))
+    previous = indices
+    book.report().forEach((row,i)=>{
+      for (const k of ['passed','evaluated','validationGain','validationLoss','gain','loss'])
+        assert.equal(row[k],expected.lanes[i][k])
+    })
+  }
 })
