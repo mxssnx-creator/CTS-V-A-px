@@ -1,3 +1,4 @@
+import { SettledPolicy, methods } from './settled.mjs'
 import { StageBook } from './progression.mjs'
 
 // Feed each closed, cost-inclusive result once. Every gate sees the entire
@@ -219,33 +220,35 @@ export class ExecutionMirror {
   #book = new FillBook()
   #scores = { shadow: [0, 0, 0], executed: [0, 0, 0], live: [0, 0, 0] }
   #policy
-  constructor({ check, scope = 'set', sizing = 'reserve' }) {
-    if (!checks.includes(check) || !scopes.includes(scope) ||
+  constructor({ check, scope = 'set', sizing = 'reserve', settled = 'reference' }) {
+    if (!methods.includes(settled) || !checks.includes(check) || !scopes.includes(scope) ||
       !Object.hasOwn(factors(relation()), sizing))
       throw Error('Unknown policy')
-    this.#policy = { check, scope, sizing }
+    this.#policy = { check, scope, sizing, settled }
   }
-  admit({ id, meta, floor, volume, validated }) {
+  admit({ id, meta, floor, volume, validated, context = null }) {
     if (validated !== true) return null
     if (!Number.isSafeInteger(id) || id < 1 || !(Number.isFinite(volume) && volume > 0))
       throw Error('Invalid entry')
     if (id <= this.#lastId) return null
     const key = keys(meta)[0]
-    if (!this.#sets.has(key)) this.#sets.set(key, { floor, gate: new EndCheck(floor) })
+    if (!this.#sets.has(key)) this.#sets.set(key, { floor, gate: new EndCheck(floor), performance: new SettledPolicy(floor) })
     const state = this.#sets.get(key)
     if (floor !== state.floor) throw Error('Use a new set after a floor change')
     const snapshots = this.#relation.decide(meta)
-    const { check, scope, sizing } = this.#policy
+    const { check, scope, sizing, settled } = this.#policy
+    const performance = state.performance
+    const snapshot = performance.decide(context)
     const decision = state.gate.decide()
     const factor = snapshots.find(s => s.scope === scope).factors[sizing]
-    const size = volume * factor
+    const size = volume * factor * snapshot[settled]
     if (!Number.isFinite(size)) throw Error('Invalid size')
     const accepted = decision[check] && size > 0
     this.#lastId = id
-    this.#open.set(id, { snapshots, gate: state.gate, decision, accepted, size })
+    this.#open.set(id, { snapshots, gate: state.gate, decision, accepted, size, performance, snapshot })
     if (!accepted) return null
     this.#book.open(id, meta.side)
-    return Object.freeze({ id, symbol: meta.symbol, side: meta.side, volume: size, check, scope, sizing })
+    return Object.freeze({ id, symbol: meta.symbol, side: meta.side, volume: size, check, scope, sizing, settled })
   }
   #score(name, cash) {
     const s = this.#scores[name]
@@ -264,7 +267,8 @@ export class ExecutionMirror {
       batch.push({ ...row, id, net })
     }
     this.#relation.settle(batch)
-    for (const { id, gate, net, decision, size, accepted } of batch) {
+    for (const { id, gate, net, decision, size, accepted, performance, snapshot } of batch) {
+      performance.settle(snapshot, net)
       gate.settle(net, decision)
       this.#score('shadow', net)
       if (accepted) this.#score('executed', net * size)
@@ -296,7 +300,7 @@ export class ExecutionPipeline {
     this.#mirror = new ExecutionMirror(policy)
     this.#edge = edge && { ...edge }
   }
-  open(meta, floor, volume = 1) {
+  open(meta, floor, volume = 1, context = null) {
     const key = keys(meta)[0]
     if (!(Number.isFinite(volume) && volume > 0 && volume <= Number.MAX_VALUE / 2))
       throw Error('Invalid volume')
@@ -307,7 +311,7 @@ export class ExecutionPipeline {
     const id = ++this.#id
     const counts = state.book.open(id)
     this.#positions.set(id, state.book)
-    const intent = this.#mirror.admit({ id, meta, floor, volume, validated: counts[3] > 0 })
+    const intent = this.#mirror.admit({ id, meta, floor, volume, context, validated: counts[3] > 0 })
     return { id, counts, intent }
   }
   settleBatch(closes) {

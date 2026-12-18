@@ -18,10 +18,10 @@ export function createProcessor(policy) {
     if (!Number.isSafeInteger(time) || time <= lastTime) throw Error('Out-of-order cycle')
     lastTime = time
     const intents = [], live = []
-    for (const { source, meta, floor, volume } of opens) {
+    for (const { source, meta, floor, volume, context } of opens) {
       if (!Number.isSafeInteger(source) || source <= lastSource) throw Error('Duplicate or unordered source')
       lastSource = source
-      const { id, intent } = pipeline.open(meta, floor, volume)
+      const { id, intent } = pipeline.open(meta, floor, volume, context)
       refs.set(source, { id, shadow: true, live: !!intent })
       if (intent) intents.push({ ...intent, source })
     }
@@ -54,8 +54,8 @@ export function createProcessor(policy) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  const [, , check, sizing, scope] = process.argv
-  const processCycle = createProcessor({ check, sizing, scope })
+  const [, , check, sizing, scope, settled] = process.argv
+  const processCycle = createProcessor({ check, sizing, scope, settled })
   for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
     if (!line.trim()) continue
     const result = processCycle(JSON.parse(line))
