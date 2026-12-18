@@ -1,3 +1,5 @@
+import { initialRelate, multiplier, settleRelate } from './relate.mjs'
+import { trails, TrailSelector } from './trailing.mjs'
 import { SettledPolicy, methods } from './settled.mjs'
 import { StageBook } from './progression.mjs'
 
@@ -77,8 +79,8 @@ export class EndCheck {
 }
 
 export const scopes = ['set', 'symbol', 'family', 'range', 'direction']
-function keys({ set, symbol, family, range, side, mode }) {
-  const fields = [set, symbol, family, range, side, mode]
+function keys({ set, symbol, family, range, side, mode, lane = "default" }) {
+  const fields = [set, symbol, family, range, side, mode, lane]
   if (!fields.every(x => typeof x === 'string' && x.length) ||
       !['long', 'short'].includes(side)) throw Error('Incomplete relation')
   return [fields, [symbol], [family], [range], []].map((p, i) =>
@@ -241,13 +243,13 @@ export class ExecutionMirror {
       throw Error('Unknown policy')
     this.#policy = { check, scope, sizing, settled }
   }
-  admit({ id, meta, floor, volume, validated, context = null }) {
+  admit({ id, meta, floor, volume, validated, context = null, relateFactor = 1 }) {
     if (validated !== true) return null
     if (!Number.isSafeInteger(id) || id < 1 || !(Number.isFinite(volume) && volume > 0))
       throw Error('Invalid entry')
     if (id <= this.#lastId) return null
     const key = keys(meta)[0]
-    if (!this.#sets.has(key)) this.#sets.set(key, { floor, gate: new EndCheck(floor), performance: new SettledPolicy(floor) })
+    if (!this.#sets.has(key)) this.#sets.set(key, { floor, gate: new EndCheck(floor), performance: new SettledPolicy(floor), relate: initialRelate })
     const state = this.#sets.get(key)
     if (floor !== state.floor) throw Error('Use a new set after a floor change')
     const snapshots = this.#relation.decide(meta)
@@ -255,12 +257,14 @@ export class ExecutionMirror {
     const performance = state.performance
     const snapshot = performance.decide(context)
     const decision = state.gate.decide()
-    const factor = snapshots.find(s => s.scope === scope).factors[sizing]
-    const size = volume * factor * snapshot[settled]
+    const factor = sizing === 'relate' ? multiplier(state.relate.plan, state.relate.losses)
+      : snapshots.find(s => s.scope === scope).factors[sizing]
+    if (!Number.isFinite(relateFactor) || relateFactor < 0 || relateFactor > 2) throw Error('Invalid Relate size')
+    const size = volume * factor * snapshot[settled] * relateFactor
     if (!Number.isFinite(size)) throw Error('Invalid size')
     const accepted = decision[check] && size > 0
     this.#lastId = id
-    this.#open.set(id, { snapshots, gate: state.gate, decision, accepted, size, performance, snapshot })
+    this.#open.set(id, { state, step: state.relate.losses, snapshots, gate: state.gate, decision, accepted, size, performance, snapshot })
     this.#flow.validated++
     if (!accepted) { this.#flow.rejected++; return null }
     this.#flow.intents++
@@ -284,7 +288,8 @@ export class ExecutionMirror {
       batch.push({ ...row, id, net })
     }
     this.#relation.settle(batch)
-    for (const { id, gate, net, decision, size, accepted, performance, snapshot } of batch) {
+    for (const { id, gate, net, decision, size, accepted, performance, snapshot, state, step } of batch) {
+      if (this.#policy.sizing === 'relate') state.relate = settleRelate(state.relate,step,net)
       performance.settle(snapshot, net)
       gate.settle(net, decision)
       this.#score('shadow', net)
@@ -322,13 +327,18 @@ export class ExecutionPipeline {
   #id = 0
   #edge
   #steps
+  #relate
+  #trail
   constructor(policy, edge = { minSamples: 12, minPf: 1.1 }) {
     const steps = policy.floorSteps ?? [0, 0, 0, 0]
     if (!Array.isArray(steps) || steps.length !== 4 || steps[0] !== 0 ||
         Array.from(steps).some((v,i) => !Number.isFinite(v) || (i && v < steps[i-1])))
       throw Error('Expected four nondecreasing floor increments starting at zero')
     this.#steps = [...steps]
-    this.#mirror = new ExecutionMirror(policy)
+    this.#relate = policy.sizing === 'relate' || policy.relate === true
+    this.#trail = policy.trailing ?? 'off'
+    if (!['off','auto',...trails.map(p=>p.name)].includes(this.#trail)) throw Error('Unknown trailing mode')
+    this.#mirror = new ExecutionMirror(policy.sizing === 'relate' ? {...policy, sizing:'unit'} : policy)
     this.#edge = edge && { ...edge }
   }
   open(meta, floor, volume = 1, context = null) {
@@ -336,20 +346,35 @@ export class ExecutionPipeline {
     if (!(Number.isFinite(volume) && volume > 0 && volume <= Number.MAX_VALUE / 2))
       throw Error('Invalid volume')
     if (!this.#books.has(key)) this.#books.set(key,
-      { floor, book: new StageBook(this.#steps.map(step => floor + step), this.#edge) })
+      { floor, book: new StageBook(this.#steps.map(step => floor + step), this.#edge, { relate: this.#relate }), selector: new TrailSelector() })
     const state = this.#books.get(key)
     if (state.floor !== floor) throw Error('Use a new set after a floor change')
     const id = ++this.#id
     const counts = state.book.open(id)
-    this.#positions.set(id, state.book)
-    const intent = this.#mirror.admit({ id, meta, floor: floor + this.#steps[3], volume, context, validated: counts[3] > 0 })
-    return { id, counts, intent }
+    const relateFactor = state.book.relateFactor(id)
+    const trailing = this.#trail === 'auto' ? state.selector.choose() : this.#trail
+    this.#positions.set(id, { state, trailing, admitted: counts[3] > 0 })
+    const intent = this.#mirror.admit({ id, meta, floor: floor + this.#steps[3], volume, context, relateFactor, validated: counts[3] > 0 })
+    return { id, counts, relateFactor, trailing, intent: intent && Object.freeze({
+      ...intent, relateFactor, trailing, sizing: this.#relate ? 'relate+' + intent.sizing : intent.sizing }) }
   }
   settleBatch(closes) {
     if (closes.some(x => !Number.isFinite(x.net))) throw Error('Invalid return')
-    const qualified = this.#mirror.settleBatch(closes)
-    for (const { id, net } of closes) {
-      this.#positions.get(id)?.close(id, net)
+    const resolved = closes.map(({id,net,trailingReturns}) => {
+      const row = this.#positions.get(id)
+      if (!row?.admitted || this.#trail === 'off') return {id,net,original:net}
+      const names = this.#trail === 'auto' ? trails.map(p=>p.name) : [this.#trail]
+      if (!names.every(name=>Number.isFinite(trailingReturns?.[name])))
+        throw Error('Missing trailing shadow returns')
+      const results = {...trailingReturns, off:net}
+      return {id,net:results[row.trailing],original:net,results}
+    })
+    const qualified = this.#mirror.settleBatch(resolved)
+    for (const { id, net, original, results } of resolved) {
+      const row = this.#positions.get(id)
+      if (!row) continue
+      if (results && this.#trail === 'auto') row.state.selector.settle(results)
+      row.state.book.close(id, original, net)
       this.#positions.delete(id)
     }
     return qualified

@@ -1,3 +1,4 @@
+import { initialRelate, multiplier, settleRelate } from './relate.mjs'
 // Signed, disjoint, newest Last or Pause then Short then Long.
 const shorts = [0, 4, 8, 12, -4, -8]
 const last = [0, 1, 2, 3, 4, 5, 6, -1, -2, -3, -4, -5, -6]
@@ -96,7 +97,9 @@ export class StageBook {
   #floors
   #edge
   #grids
-  constructor(floors, edge = null, { pause = true } = {}) {
+  #relate
+  constructor(floors, edge = null, { pause = true, relate = false } = {}) {
+    this.#relate = relate
     this.#grids = pause ? grids : originalGrids
     if (edge && (!Number.isSafeInteger(edge.minSamples) || edge.minSamples < 1 ||
         !Number.isFinite(edge.minPf) || edge.minPf < 1)) throw Error('Invalid Edge settings')
@@ -114,6 +117,14 @@ export class StageBook {
     // Every path reaching the same immutable snapshot has the same decision.
     // Sum multiplicities before advancing it, then split idle paths by reference.
     const initial = empty()
+    let allocated = 0
+    const terminal = { pending: new Map(), state: initialRelate }
+    const admitLeaf = (map, prior, weight) => {
+      const {state} = prior
+      allocated += weight * multiplier(state.plan, state.losses)
+      if (!map.has(prior)) map.set(prior, { state, pending: new Map(prior.pending).set(id,state.losses) })
+      return map.get(prior)
+    }
     let inputs = new Map()
     const schedule = (map, prior, weight) => {
       let task = map.get(prior)
@@ -143,7 +154,8 @@ export class StageBook {
         })
         counts[depth] += weight * accepted.size
         if (measured) row.passed += weight * accepted.size
-        if (depth === 3 || !accepted.size) continue
+        if (!accepted.size || (depth === 3 && !this.#relate)) continue
+        const send = depth === 3 ? admitLeaf : schedule
         const groups = []
         for (const group of node.groups) {
           const admitted = [], idle = []
@@ -152,29 +164,40 @@ export class StageBook {
           else {
             if (idle.length) groups.push({ keys: idle, child: group.child })
             groups.push({ keys: idle.length ? admitted : group.keys,
-              child: schedule(outputs, group.child, weight * admitted.length) })
+              child: send(outputs, group.child, weight * admitted.length) })
           }
         }
         if (accepted.size) groups.push({ keys: [...accepted],
-          child: schedule(outputs, initial, weight * accepted.size) })
+          child: send(outputs, depth === 3 ? terminal : initial, weight * accepted.size) })
         next.groups = groups
       }
       inputs = outputs
     }
     this.#root = root
-    this.#active.set(id, { volume, measured, counts })
+    const factor = this.#relate && counts[3] ? Math.min(2,allocated / counts[3]) : 1
+    this.#active.set(id, { volume, measured, counts, factor })
     return [...counts]
   }
 
-  close(id, netReturn) {
+  relateFactor(id) { return this.#active.get(id)?.factor }
+
+  close(id, netReturn, relateReturn = netReturn) {
     const order = this.#active.get(id)
     if (!order) return false
     const net = netReturn * order.volume
-    if (!Number.isFinite(netReturn) || !Number.isFinite(net)) throw Error('Invalid settlement')
+    if (!Number.isFinite(relateReturn) || !Number.isFinite(netReturn) || !Number.isFinite(net)) throw Error('Invalid settlement')
     const settled = new Map()
     const settle = (node, depth) => {
       if (!node.pending.has(id)) return node
       if (settled.has(node)) return settled.get(node)
+      if (depth === 4) {
+        const pending = new Map(node.pending)
+        const state = settleRelate(node.state, pending.get(id), relateReturn)
+        pending.delete(id)
+        const next = { pending, state }
+        settled.set(node, next)
+        return next
+      }
       const pending = new Set(node.pending)
       pending.delete(id)
       const next = { pending, samples: node.samples + 1,
@@ -202,6 +225,8 @@ export class StageBook {
       node = node.groups.find(g => g.keys.includes(key))?.child
       if (!node) return null
     }
+    if (node.state) return { plan: node.state.plan, losses: node.state.losses,
+      history: node.state.history.map(row => ({...row})), pending: [...node.pending.keys()] }
     return { history: [...node.history], pending: [...node.pending] }
   }
 
