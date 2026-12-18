@@ -1,7 +1,7 @@
-import { grids, stages } from './progression.mjs'
+import { grids, originalGrids, matchGrid, stages } from './progression.mjs'
 
 const pf = (gain, loss) => loss ? gain / loss : gain ? Infinity : null
-const zero = [0, 0]
+
 
 // Offline counterpart of StageBook. The tape is sorted and non-overlapping per side.
 // Groups preserve multiplicity across identical admissions. A report never expands
@@ -22,7 +22,7 @@ export function batch(tape, fold, cost, floor, policy = {}) {
   const selected = new Set()
   let inputs = new Map([['root', { ids: raw.map((_, i) => i), weight: 1 }]])
   const lanes = []
-  for (const [depth, grid] of grids.entries()) {
+  for (const [depth, grid] of (policy.pause === false ? originalGrids : grids).entries()) {
     const outputs = new Map()
     let passed = 0, evaluated = 0, gain = 0, loss = 0, validationGain = 0, validationLoss = 0, filtered = 0
     for (const { ids, weight } of inputs.values()) {
@@ -58,44 +58,20 @@ export function batch(tape, fold, cost, floor, policy = {}) {
             continue
           }
         }
-        if (depth === 3 && j < 12) continue
-        const memo = new Map()
-        function block(offset, signed) {
-          if (!signed) return zero
-          const k = offset * 128 + signed
-          if (memo.has(k)) return memo.get(k)
-          let g = 0, l = 0
-          for (let i = offset; i < offset + Math.abs(signed); i++) {
-            const v = values[ids[j - 1 - i]] * Math.sign(signed)
-            if (v > 0) g += v
-            else l -= v
-          }
-          const result = g > l && g >= l * floor ? [g, l] : null
-          memo.set(k, result)
-          return result
-        }
-        for (const p of grid) {
-          const n = Math.abs(p.last), s = Math.abs(p.short)
-          if (j < n + s + p.long) continue
-          const a = block(0, p.last)
-          if (!a) continue
-          const b = block(n, p.short)
-          if (!b) continue
-          const c = block(n + s, p.long)
-          if (!c) continue
+        matchGrid(grid, j, i => values[ids[j - 1 - i]], floor, (p, g, l) => {
           if (measured) {
             passed += weight
             gain += weight * Math.max(0, values[id])
             loss += weight * Math.max(0, -values[id])
-            validationGain += weight * (a[0] + b[0] + c[0])
-            validationLoss += weight * (a[1] + b[1] + c[1])
+            validationGain += weight * g
+            validationLoss += weight * l
           }
           if (depth === 3) selected.add(id)
           else {
             if (!children.has(p)) children.set(p, [])
             children.get(p).push(id)
           }
-        }
+        })
       }
       for (const arr of children.values()) {
         const key = arr.join(',')
