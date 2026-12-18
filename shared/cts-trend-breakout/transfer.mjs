@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { signalProfile, observeMinute, directionFor } from './signals.mjs'
 import { advanceSignal, newSignalState } from './cts-c-signals.mjs'
-import { replayStages } from './progression.mjs'
+import { batch as replayStages } from './batch.mjs'
 
 export const transfers = JSON.parse(readFileSync(new URL('./transfers.json', import.meta.url)))
 const sideOf = value => value === 'long' ? 1 : value === 'short' ? -1 : 0
@@ -82,7 +82,7 @@ export function tapeFor(bars, config) {
   })
 }
 
-export function runTransfers(bars, symbol) {
+export function runTransfers(bars, symbol, evaluate = replayStages) {
   if (bars.length !== 4320 || bars.some((b, i) => b.timestamp % 60000 ||
     (i && b.timestamp !== bars[i - 1].timestamp + 60000) ||
     ![b.timestamp, b.open, b.high, b.low, b.close, b.volume].every(Number.isFinite) ||
@@ -121,7 +121,7 @@ export function runTransfers(bars, symbol) {
         }
       }
       const floor = { Micro: 1.05, Minimal: 1.08, Short: 1.12, short: 1.12, wide: 1.25, 'Low-Range': 1.05 }[cfg.range]
-      output.push({ id, symbol, cost, ...replayStages(tape, [0, 2880, 4320], cost, floor) })
+      output.push({ id, symbol, cost, ...evaluate(tape, [0, 2880, 4320], cost, floor, undefined, { config: cfg, bars, atr }) })
     }
   }
   return output
