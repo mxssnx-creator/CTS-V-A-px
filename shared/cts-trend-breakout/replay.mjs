@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { signalProfiles, observeMinute, directionFor } from './signals.mjs'
 
-import { replayStages } from './progression.mjs'
+import { batch as replayStages } from "./batch.mjs"
 import { rangeProfiles, rangeDirection, addToBasket, adaptiveProfiles, controls, adaptiveDirection } from './adaptive.mjs'
 
 const [, , directory, output, mode, suite] = process.argv
