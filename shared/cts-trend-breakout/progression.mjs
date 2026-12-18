@@ -5,9 +5,11 @@ const last = [0, 1, 2, 3, 4, 5, 6, -1, -2, -3, -4, -5, -6]
 const pauses = [1, 2, 3, 4, -1, -2, -3, -4]
 function grid(longs, type) {
   const values = type === 'Pause' ? pauses : last
-  return Object.freeze(longs.flatMap(long => shorts.flatMap(short => values.map(last => {
+  return Object.freeze(longs.flatMap(long => shorts.flatMap(short => values.flatMap(last => {
     const id = [long, short, last].join('/')
-    return Object.freeze({ long, short, last, type, id: type === 'Pause' ? 'Pause/' + id : id })
+    if (type !== 'Pause') return Object.freeze({ long, short, last, type, id })
+    return [1,2,3,4,5].map(pause => Object.freeze({ long, short, last, type, pause,
+      id: 'Pause/' + id + (pause === 1 ? '' : '/' + pause) }))
   }))))
 }
 const final = Object.freeze([12, 24].map(long =>
@@ -37,8 +39,11 @@ for (const grid of new Set([...originalGrids, ...grids])) {
 const zero = [0, 0]
 // read(0) is the newest settled parent outcome. Pause reserves N observations
 // for the veto only. They never enter validation gains or losses.
-export function matchGrid(grid, count, read, floor, accept) {
-  if (grid === final && count < 12) return
+// One clock per parent snapshot. A run can arm each eligible config once.
+// Copy on first change so idle siblings retain their previous countdown.
+export function matchGrid(grid, count, read, floor, accept, clock = new Map(), runStart = 0) {
+  let next = clock
+  if (grid === final && count < 12) return clock
   const memo = new Map()
   function block(offset, signed) {
     if (!signed) return zero
@@ -64,7 +69,8 @@ export function matchGrid(grid, count, read, floor, accept) {
   }
   for (const { pause, last, byShort } of plans.get(grid)) {
     const n = Math.abs(last)
-    if (count < n || (pause && (last > 0 ? streak >= last : streak <= last))) continue
+    if (count < n) continue
+    const triggered = pause && (last > 0 ? streak >= last : streak <= last)
     const a = pause ? zero : block(0, last)
     if (!a) continue
     for (const [short, lanes] of byShort) {
@@ -75,13 +81,26 @@ export function matchGrid(grid, count, read, floor, accept) {
       for (const p of lanes) {
         if (count < offset + p.long) break
         const c = block(offset, p.long)
-        if (c) accept(p, a[0] + b[0] + c[0], a[1] + b[1] + c[1])
+        if (!c) continue
+        if (pause) {
+          const prior = clock.get(p)
+          const arm = triggered && prior?.run !== runStart
+          const left = prior?.left || (arm ? p.pause : 0)
+          if (left) {
+            if (next === clock) next = new Map(clock)
+            // A new run during a pause cannot extend that pause.
+            next.set(p, { run: triggered ? runStart : prior.run, left: left - 1 })
+            continue
+          }
+        }
+        accept(p, a[0] + b[0] + c[0], a[1] + b[1] + c[1])
       }
     }
   }
+  return next
 }
 
-const empty = () => ({ samples: 0, gp: 0, gl: 0, history: [], groups: [], pending: new Set() })
+const empty = () => ({ clock: new Map(), runStart: 0, samples: 0, gp: 0, gl: 0, history: [], groups: [], pending: new Set() })
 const stats = () => stages.map(() => ({ evaluated: 0, passed: 0, validationGain: 0,
   validationLoss: 0, closed: 0, gain: 0, loss: 0, volume: 0 }))
 const pf = (gain, loss) => loss ? gain / loss : gain ? Infinity : null
@@ -145,13 +164,13 @@ export class StageBook {
           node.gp < edge.minPf * node.gl)) continue
         if (depth === 3 && node.history.length < 12) continue
         const accepted = new Set()
-        matchGrid(grid, node.history.length, i => node.history[i], this.#floors[depth], (p, g, l) => {
+        next.clock = matchGrid(grid, node.history.length, i => node.history[i], this.#floors[depth], (p, g, l) => {
           accepted.add(p.id)
           if (measured) {
             row.validationGain += weight * g
             row.validationLoss += weight * l
           }
-        })
+        }, node.clock, node.runStart)
         counts[depth] += weight * accepted.size
         if (measured) row.passed += weight * accepted.size
         if (!accepted.size || (depth === 3 && !this.#relate)) continue
@@ -186,7 +205,7 @@ export class StageBook {
     if (!order) return false
     const net = netReturn * order.volume
     if (!Number.isFinite(relateReturn) || !Number.isFinite(netReturn) || !Number.isFinite(net)) throw Error('Invalid settlement')
-    const settled = new Map()
+    const settled = new Map(), finalStates = new Map()
     const settle = (node, depth) => {
       if (!node.pending.has(id)) return node
       if (settled.has(node)) return settled.get(node)
@@ -200,10 +219,23 @@ export class StageBook {
       }
       const pending = new Set(node.pending)
       pending.delete(id)
-      const next = { pending, samples: node.samples + 1,
+      const next = { pending, clock: node.clock,
+        runStart: Math.sign(net) === Math.sign(node.history[0]) ? node.runStart : node.samples,
+        samples: node.samples + 1,
         gp: node.gp + Math.max(net, 0), gl: node.gl + Math.max(-net, 0), history: [net, ...node.history.slice(0, retention[depth] - 1)],
         groups: node.groups.map(g => g.child.pending.has(id)
           ? { keys: g.keys, child: settle(g.child, depth + 1) } : g) }
+      // With no Relate overlay there is no state below Final. Equal settled
+      // snapshots can share storage until a future open splits them again.
+      if (depth === 3 && !this.#relate && !pending.size) {
+        const key = [next.samples,next.gp,next.gl,...next.history].join(',')
+        const same = finalStates.get(key)
+        if (same) {
+          settled.set(node, same)
+          return same
+        }
+        finalStates.set(key, next)
+      }
       settled.set(node, next)
       return next
     }

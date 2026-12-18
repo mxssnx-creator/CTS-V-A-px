@@ -32,12 +32,14 @@ export function batch(tape, fold, cost, floor, policy = {}) {
     for (const { ids, weight } of inputs.values()) {
       if (!trace && raw[ids.at(-1)]?.[0] < from) continue
       const children = new Map()
+      let clock = new Map(), runStart = 0
       let gp = 0, gl = 0
       for (let j = 0; j < ids.length; j++) {
         const id = ids[j], measured = raw[id][0] >= from
         if (measured) evaluated += weight * grid.length
         if (j) {
           const prior = values[ids[j - 1]]
+          if (j > 1 && Math.sign(prior) !== Math.sign(values[ids[j-2]])) runStart = j-1
           gp += Math.max(0, prior)
           gl += Math.max(0, -prior)
         }
@@ -62,7 +64,7 @@ export function batch(tape, fold, cost, floor, policy = {}) {
             continue
           }
         }
-        matchGrid(grid, j, i => values[ids[j - 1 - i]], floor + steps[depth], (p, g, l) => {
+        clock = matchGrid(grid, j, i => values[ids[j - 1 - i]], floor + steps[depth], (p, g, l) => {
           if (measured) {
             passed += weight
             gain += weight * Math.max(0, values[id])
@@ -75,7 +77,7 @@ export function batch(tape, fold, cost, floor, policy = {}) {
             if (!children.has(p)) children.set(p, [])
             children.get(p).push(id)
           }
-        })
+        }, clock, runStart)
       }
       for (const arr of children.values()) {
         if (depth === 3) { policy.onLane(arr, weight); continue }

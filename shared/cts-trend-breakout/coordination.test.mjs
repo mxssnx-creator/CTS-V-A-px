@@ -18,7 +18,7 @@ test('batch reproduces incremental admissions, settled results and unique trades
 test('Edge consumes prior lifetime closes only and consistency needs both elapsed halves', () => {
   const args = [tape, [0, 0, 28], 0, 1.05]
   const b = batch(...args, { edge: { minSamples: 12, minPf: 1.1 } })
-  assert.equal(b.lanes[0].filtered, 12 * 630)
+  assert.equal(b.lanes[0].filtered, 12 * 1590)
   const bad = tape.map(([i, j, v]) => [i, j, i < 13 ? -.02 : v])
   const split = batch(bad, args[1], 0, 1.05, { split: true })
   assert.equal(split.lanes[0].passed, 0)
