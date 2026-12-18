@@ -45,7 +45,7 @@ function evaluate(history, depth, floor) {
   return yes
 }
 
-const empty = () => ({ history: [], groups: [], pending: new Set() })
+const empty = () => ({ samples: 0, gp: 0, gl: 0, history: [], groups: [], pending: new Set() })
 const stats = () => stages.map(() => ({ evaluated: 0, passed: 0, validationGain: 0,
   validationLoss: 0, closed: 0, gain: 0, loss: 0, volume: 0 }))
 const pf = (gain, loss) => loss ? gain / loss : gain ? Infinity : null
@@ -59,7 +59,11 @@ export class StageBook {
   #watermark = -1
   #stats = stats()
   #floors
-  constructor(floors) {
+  #edge
+  constructor(floors, edge = null) {
+    if (edge && (!Number.isSafeInteger(edge.minSamples) || edge.minSamples < 1 ||
+        !Number.isFinite(edge.minPf) || edge.minPf < 1)) throw Error('Invalid Edge settings')
+    this.#edge = edge && { minSamples: edge.minSamples, minPf: edge.minPf }
     if (!Array.isArray(floors) || floors.length !== 4 ||
       !Array.from(floors).every(x => Number.isFinite(x) && x >= 1)) throw Error('Invalid stage floors')
     this.#floors = [...floors]
@@ -73,7 +77,10 @@ export class StageBook {
     const advance = (node, depth, weight) => {
       const pending = new Set(node.pending)
       pending.add(id)
-      const accepted = evaluate(node.history, depth, this.#floors[depth])
+      const edge = this.#edge
+      const eligible = !edge || (node.samples >= edge.minSamples && node.gp > node.gl &&
+        node.gp >= edge.minPf * node.gl)
+      const accepted = eligible ? evaluate(node.history, depth, this.#floors[depth]) : new Map()
       const row = this.#stats[depth]
       counts[depth] += weight * accepted.size
       if (measured) {
@@ -95,7 +102,7 @@ export class StageBook {
       }
       if (accepted.size) groups.push({ keys: [...accepted.keys()],
         child: advance(empty(), depth + 1, weight * accepted.size) })
-      return { history: node.history, groups, pending }
+      return { ...node, groups, pending }
     }
     this.#root = advance(this.#root, 0, 1)
     this.#active.set(id, { volume, measured, counts })
@@ -111,7 +118,8 @@ export class StageBook {
       if (!node.pending.has(id)) return node
       const pending = new Set(node.pending)
       pending.delete(id)
-      return { pending, history: [net, ...node.history.slice(0, retention[depth] - 1)],
+      return { pending, samples: node.samples + 1,
+        gp: node.gp + Math.max(net, 0), gl: node.gl + Math.max(-net, 0), history: [net, ...node.history.slice(0, retention[depth] - 1)],
         groups: node.groups.map(g => ({ keys: g.keys, child: settle(g.child, depth + 1) })) }
     }
     this.#root = settle(this.#root, 0)
