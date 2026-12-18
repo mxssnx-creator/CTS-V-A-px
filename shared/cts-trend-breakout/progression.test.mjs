@@ -4,7 +4,7 @@ import { grids, StageBook, replayStages } from './progression.mjs'
 import { rangeProfiles } from './adaptive.mjs'
 
 test('exact signed grids, one zero identity and two final windows', () => {
-  assert.deepEqual(grids.map(g => new Set(g.map(p => p.id)).size), [630, 378, 378, 2])
+  assert.deepEqual(grids.map(g => new Set(g.map(p => p.id)).size), [1590, 954, 954, 2])
   assert.deepEqual(grids[3].map(p => p.long), [12, 24])
   assert.deepEqual([...new Set(grids[0].map(p => p.short))], [0, 4, 8, 12, -4, -8])
   assert.equal(new Set(rangeProfiles.map(p => p.id)).size, 6)
@@ -33,6 +33,7 @@ test('stacked positions settle once in close order with original volume and line
 
 test('compressed histories agree with a disjoint independent reference, including opposite signs', () => {
   const b = make()
+  const blocked = new Map(), armed = new Map()
   const history = [], admitted = new Map()
   for (let i = 0; i < 78; i++) {
     const net = i % 4 === 3 || i % 7 === 0 ? -.01 : .012
@@ -43,12 +44,25 @@ test('compressed histories agree with a disjoint independent reference, includin
         if (!n) return true
         const part = history.slice(offset, offset += Math.abs(n)).map(x => x * Math.sign(n))
         if (p.type === 'Pause' && offset === Math.abs(p.last) && n === p.last)
-          return part.length === Math.abs(n) && !part.every(v => v > 0)
+          return part.length === Math.abs(n)
         const g = part.reduce((s, x) => s + Math.max(x, 0), 0)
         const l = part.reduce((s, x) => s + Math.max(-x, 0), 0)
         return part.length === Math.abs(n) && g > l && g >= 1.05 * l
       })
       if (ok) {
+        if (p.type === 'Pause') {
+          const sign = Math.sign(p.last)
+          let run = 0
+          while (history[run] * sign > 0) run++
+          if (run >= Math.abs(p.last) && armed.get(p.id) !== i-run) {
+            armed.set(p.id,i-run)
+            if (!blocked.get(p.id)) blocked.set(p.id,p.pause)
+          }
+          if (blocked.get(p.id)) {
+            blocked.set(p.id,blocked.get(p.id)-1)
+            continue
+          }
+        }
         expected++
         admitted.set(p.id, [net, ...(admitted.get(p.id) ?? [])].slice(0, 42))
       }
@@ -80,7 +94,8 @@ test('Pause covers every signed length and every long/short pair exactly once ou
     const ids = group.filter(x => x.type === 'Pause').map(x => x.id)
     if (depth === 3) { assert.deepEqual(ids, []); continue }
     const pairs = originalGrids[depth].filter(x => x.last === 0)
-    assert.deepEqual(ids, pairs.flatMap(p => [1,2,3,4,-1,-2,-3,-4].map(n => 'Pause/' + [p.long,p.short,n].join('/'))))
+    assert.deepEqual(ids, pairs.flatMap(p => [1,2,3,4,-1,-2,-3,-4].flatMap(n =>
+      ['', '/2','/3','/4','/5'].map(suffix => 'Pause/' + [p.long,p.short,n].join('/') + suffix))))
   }
 })
 
@@ -138,4 +153,43 @@ test('legacy execution admissions survive and exact stage weights match batch wi
         assert.equal(row[k],expected.lanes[i][k])
     })
   }
+})
+
+test('one continuous run pauses exactly 1–5 eligible opens including stacked orders at each stage',()=>{
+  for (const sign of [1,-1]) {
+    const b = make()
+    for(let i=0;i<11;i++){ b.open(i); b.close(i,i===10 ? sign : 2) }
+    for(let i=1;i<=6;i++){
+      b.open(10+i)
+      assert.equal(b.open(10+i),null)
+      for(let d=1;d<=5;d++){
+        const key='Pause/10/0/'+sign+(d===1?'':'/'+d)
+        assert.deepEqual(b.inspect([key])?.pending ?? [],Array.from({length:Math.max(0,i-d)},(_,k)=>11+d+k))
+      }
+    }
+  }
+  const b=make()
+  for(let i=0;i<20;i++){b.open(i);b.close(i,1)}
+  for(const path of [['10/0/0'],['10/0/0','0/0/0']]) {
+    for(let d=1;d<=5;d++){
+      const key='Pause/0/0/1'+(d===1?'':'/'+d)
+      assert.equal(b.inspect([...path,key]).history.length,9-d)
+    }
+  }
+})
+
+test('interrupted runs rearm independently and invalid windows consume no pause slots',()=>{
+  const b=make(), path=['Pause/10/0/1/3']
+  for(let i=0;i<11;i++){b.open(i);b.close(i,1)}
+  b.open(11);b.close(11,-100)
+  b.open(12);b.close(12,0)
+  for(let i=13;i<=22;i++){b.open(i);b.close(i,0)}
+  assert.equal(b.inspect(path),null)
+  for(let i=23;i<34;i++){b.open(i);b.close(i,1)}
+  // Newly qualified after the gap. A new run cannot extend an existing timer.
+  assert.ok(b.inspect(path).history.length>0)
+  b.open(34);b.close(34,0)
+  b.open(35);b.close(35,1)
+  for(let i=36;i<=39;i++) b.open(i)
+  assert.deepEqual(b.inspect(path).pending,[39])
 })

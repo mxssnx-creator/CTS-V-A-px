@@ -85,3 +85,22 @@ test('streamed file matches the in-memory grid and preserves the previous result
     assert.deepEqual(JSON.parse(readFileSync(file)),expected)
   } finally { rmSync(dir,{recursive:true,force:true}) }
 })
+
+test('interleaved config sets and lanes match independent books on each stage',()=>{
+  for(const pause of [false,true]){
+    const engine = new ExecutionPipeline({check:'reference',pause},null)
+    const sets = [meta,{...meta,set:'y'},{...meta,lane:'other'}]
+    const tapes = sets.map((_,k)=>Array.from({length:31},(_,i)=>[i,i,(i+k)%7===0?-1:2]))
+    for(let i=0;i<31;i++){
+      const closes=sets.map((m,k)=>({id:engine.open(m,1).id,net:tapes[k][i][2]}))
+      engine.settleBatch(closes.reverse())
+    }
+    sets.forEach((m,k)=>{
+      const expected=batch(tapes[k],[0,0,31],0,1,{pause,trace:true})
+      engine.report(m).stages.forEach((s,j)=>{
+        for(const field of ['passed','closed','evaluated','validationGain','validationLoss','gain','loss'])
+          assert.equal(s[field],expected.lanes[j][field])
+      })
+    })
+  }
+})

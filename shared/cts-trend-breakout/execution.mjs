@@ -327,6 +327,7 @@ export class ExecutionPipeline {
   #id = 0
   #edge
   #steps
+  #pause
   #relate
   #trail
   constructor(policy, edge = { minSamples: 12, minPf: 1.1 }) {
@@ -334,6 +335,7 @@ export class ExecutionPipeline {
     if (!Array.isArray(steps) || steps.length !== 4 || steps[0] !== 0 ||
         Array.from(steps).some((v,i) => !Number.isFinite(v) || (i && v < steps[i-1])))
       throw Error('Expected four nondecreasing floor increments starting at zero')
+    this.#pause = policy.pause !== false
     this.#steps = [...steps]
     this.#relate = policy.sizing === 'relate' || policy.relate === true
     this.#trail = policy.trailing ?? 'off'
@@ -346,7 +348,7 @@ export class ExecutionPipeline {
     if (!(Number.isFinite(volume) && volume > 0 && volume <= Number.MAX_VALUE / 2))
       throw Error('Invalid volume')
     if (!this.#books.has(key)) this.#books.set(key,
-      { floor, book: new StageBook(this.#steps.map(step => floor + step), this.#edge, { relate: this.#relate }), selector: new TrailSelector() })
+      { floor, book: new StageBook(this.#steps.map(step => floor + step), this.#edge, { relate: this.#relate, pause: this.#pause }), selector: new TrailSelector() })
     const state = this.#books.get(key)
     if (state.floor !== floor) throw Error('Use a new set after a floor change')
     const id = ++this.#id
