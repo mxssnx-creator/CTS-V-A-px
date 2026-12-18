@@ -1,3 +1,4 @@
+import { SettledPolicy, methods, priorContext } from './settled.mjs'
 import { realpathSync } from "node:fs"
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -33,12 +34,13 @@ export function simulate(rows, readBars, from = 2880) {
       const meta = { symbol: row.symbol, set: String(row.id), family: cfg.type,
         side: cfg.side, range: cfg.range, mode }
       const gate = new EndCheck(row.floor)
+      const performance = new SettledPolicy(row.floor)
       let last = -1
       for (const x of row.candidates) {
         if (x.mode !== mode) continue
         if (x.entry <= last || x.exit < x.entry || x.exit >= 4320) throw Error('Invalid position order')
         last = x.exit
-        const event = { meta, gate, x, allocations: [] }
+        const event = { meta, gate, performance, x, allocations: [] }
         time(x.entry).opens.push(event)
         time(x.exit).closes.push(event)
       }
@@ -49,6 +51,7 @@ export function simulate(rows, readBars, from = 2880) {
       for (const event of opens) {
         const { gate, meta } = event
         event.decision = gate.decide()
+        event.snapshot = event.performance.decide(priorContext(readBars(meta.symbol), t, meta.side === 'long' ? 1 : -1))
         event.snapshots = relations.decide(meta)
         if (t < from) continue
         for (const check of checks) {
@@ -73,6 +76,9 @@ export function simulate(rows, readBars, from = 2880) {
             event.allocations.push({ b, base: factor / entries.length / (mode === 'dca' ? 6 : 1), partial })
           }
           allocate('unit', 1)
+          for (const method of methods) {
+            if (method !== 'reference') allocate('settled/' + method, event.snapshot[method])
+          }
           if (mode === 'fixed') allocate('halfExit', 1, true)
           for (const { scope, factors } of event.snapshots) {
             for (const [name, size] of Object.entries(factors)) {
@@ -82,7 +88,8 @@ export function simulate(rows, readBars, from = 2880) {
         }
       }
       const changes = new Map()
-      for (const { gate, decision, x, meta, allocations } of closes) {
+      for (const { gate, decision, x, meta, allocations, performance, snapshot } of closes) {
+        performance.settle(snapshot, x.net)
         gate.settle(x.net, decision)
         let half
         for (const { b, base, partial } of allocations) {
