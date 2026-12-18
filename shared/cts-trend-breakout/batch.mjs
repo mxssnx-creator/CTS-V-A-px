@@ -71,13 +71,14 @@ export function batch(tape, fold, cost, floor, policy = {}) {
             validationLoss += weight * l
           }
           if (depth === 3) selected.add(id)
-          else {
+          if (depth !== 3 || policy.onLane) {
             if (!children.has(p)) children.set(p, [])
             children.get(p).push(id)
           }
         })
       }
       for (const arr of children.values()) {
+        if (depth === 3) { policy.onLane(arr, weight); continue }
         const key = arr.join(',')
         if (!outputs.has(key)) outputs.set(key, { ids: arr, weight })
         else outputs.get(key).weight += weight
