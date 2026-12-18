@@ -46,11 +46,11 @@ export async function GET(request: NextRequest) {
         current_price: 45000 + Math.random() * 5000,
         profit_factor: Math.random() * 2,
         position_cost: 0.001,
-        status: "open" as const,
+        status: "closed" as const,
         created_at: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000).toISOString(),
         updated_at: new Date().toISOString(),
       }))
-      const strategies = strategyEngine.generateAllStrategies(mockPseudoPositions, 1.0, false, 50)
+      const strategies = strategyEngine.demoStrategies(mockPseudoPositions)
       return NextResponse.json({ success: true, data: strategies, isDemo: true, connectionId, count: strategies.length })
     }
 

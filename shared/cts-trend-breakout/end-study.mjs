@@ -16,7 +16,7 @@ function book() {
 }
 
 export function simulate(rows, readBars, from = 2880) {
-  if (!Number.isInteger(from) || from < 0 || from >= 4320) throw Error('Invalid scoring start')
+  if (!Number.isSafeInteger(from) || from < 0) throw Error('Invalid scoring start')
   const results = {}
   for (const cost of [.0011, .0016]) for (const mode of ['fixed', 'dca']) {
     const events = new Map(), books = new Map(), relations = new Relations()
@@ -38,7 +38,7 @@ export function simulate(rows, readBars, from = 2880) {
       let last = -1
       for (const x of row.candidates) {
         if (x.mode !== mode) continue
-        if (x.entry <= last || x.exit < x.entry || x.exit >= 4320) throw Error('Invalid position order')
+        if (x.entry <= last || x.exit < x.entry || x.exit >= readBars(row.symbol).length) throw Error('Invalid position order')
         last = x.exit
         const event = { meta, gate, performance, x, allocations: [] }
         time(x.entry).opens.push(event)

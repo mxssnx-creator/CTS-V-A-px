@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from "uuid"
 import type { StrategyConfig, PseudoPosition, MainStrategyType, AdjustmentType } from "./types"
 
 export interface StrategyResult {
+  relationKey?: string
   id: string
   name: string
   mainType: MainStrategyType
@@ -31,32 +32,20 @@ export interface StrategyType {
   config: StrategyConfig
 }
 
-interface BlockAdjustmentState {
-  blockSize: number
-  isAdjusted: boolean // true = using increased volume, false = using standard volume
-  lastCheckProfit: number // profit factor from last check
-  isEnabled: boolean // true = block strategy enabled, false = disabled
-  performanceHistory: {
-    withBlock: number[] // PnL values with block strategy
-    withoutBlock: number[] // PnL values without block strategy
-  }
-}
-
 export class StrategyEngine {
   private strategies: Map<string, StrategyResult> = new Map()
   private pseudoPositions: Map<string, PseudoPosition[]> = new Map()
-  private blockAdjustmentStates: Map<number, BlockAdjustmentState> = new Map()
 
   calculateBaseStrategy(
     pseudoPositions: PseudoPosition[],
     config: StrategyConfig,
     applyAdjustments = true,
   ): StrategyResult {
+    if (pseudoPositions.some(p => p.status !== "closed")) pseudoPositions = pseudoPositions.filter(p => p.status === "closed")
     const lastPositions = pseudoPositions.slice(-config.last_positions_count)
     const avgProfitFactor = this.calculateAverageProfitFactor(lastPositions)
 
-    // Check if meets minimum criteria (0.4)
-    const isValid = avgProfitFactor >= 0.4
+    const isValid = lastPositions.length === config.last_positions_count && avgProfitFactor > 1
 
     let adjustedVolumeFactor = config.volume_factor
     const appliedAdjustments: AdjustmentType[] = []
@@ -103,16 +92,17 @@ export class StrategyEngine {
     config: StrategyConfig,
     applyAdjustments = true,
   ): StrategyResult {
+    if (pseudoPositions.some(p => p.status !== "closed")) pseudoPositions = pseudoPositions.filter(p => p.status === "closed")
     const mainPositions = pseudoPositions.slice(-config.main_positions_count)
 
-    const positivePositions = mainPositions.filter((p) => p.profit_factor > 0)
-    const negativePositions = mainPositions.filter((p) => p.profit_factor <= 0)
+    const positivePositions = mainPositions.filter((p) => this.signed(p) > 0)
+    const negativePositions = mainPositions.filter((p) => this.signed(p) <= 0)
 
     const positiveAvg = positivePositions.length > 0 ? this.calculateAverageProfitFactor(positivePositions) : 0
     const negativeAvg = negativePositions.length > 0 ? this.calculateAverageProfitFactor(negativePositions) : 0
 
     const overallAvg = this.calculateAverageProfitFactor(mainPositions)
-    const isValid = overallAvg > 0
+    const isValid = mainPositions.length === config.main_positions_count && overallAvg > 1
 
     let adjustedVolumeFactor = config.volume_factor
     const appliedAdjustments: AdjustmentType[] = []
@@ -160,7 +150,8 @@ export class StrategyEngine {
     positionCount: number,
     applyAdjustments = true,
   ): StrategyResult {
-    const lastPositions = pseudoPositions.slice(-config.last_positions_count)
+    if (pseudoPositions.some(p => p.status !== "closed")) pseudoPositions = pseudoPositions.filter(p => p.status === "closed")
+    const lastPositions = pseudoPositions.slice(-positionCount)
     const avgProfitFactor = this.calculateAverageProfitFactor(lastPositions)
 
     const last15 = pseudoPositions.slice(-15)
@@ -169,7 +160,7 @@ export class StrategyEngine {
     const avg15 = this.calculateAverageProfitFactor(last15)
     const avg25 = this.calculateAverageProfitFactor(last25)
 
-    const isValid = (avg15 > 0.4 || avg25 > 0.4) && avgProfitFactor >= 0.4
+    const isValid = (last15.length === 15 && avg15 > 1 || last25.length === 25 && avg25 > 1) && avgProfitFactor > 1
 
     let adjustedVolumeFactor = config.volume_factor
     const appliedAdjustments: AdjustmentType[] = []
@@ -217,66 +208,27 @@ export class StrategyEngine {
     blockSize: number,
     blockAdjustmentRatio = 1,
   ): number {
-    const allBlocks = this.groupPositionsIntoBlocks(pseudoPositions, blockSize)
-    const completeBlocks = allBlocks.filter((block) => block.length === blockSize)
-
-    if (!this.blockAdjustmentStates.has(blockSize)) {
-      this.blockAdjustmentStates.set(blockSize, {
-        blockSize,
-        isAdjusted: false,
-        lastCheckProfit: 0,
-        isEnabled: true,
-        performanceHistory: {
-          withBlock: [],
-          withoutBlock: [],
-        },
-      })
-    }
-
-    const state = this.blockAdjustmentStates.get(blockSize)!
-
-    if (!state.isEnabled) {
-      return config.volume_factor
-    }
-
-    if (completeBlocks.length > 0) {
-      const lastCompleteBlock = completeBlocks[completeBlocks.length - 1]
-      const lastBlockProfit = this.calculateAverageProfitFactor(lastCompleteBlock)
-
-      if (state.isAdjusted) {
-        if (lastBlockProfit >= 0) {
-          state.isAdjusted = false
-          state.lastCheckProfit = lastBlockProfit
-        } else {
-          state.lastCheckProfit = lastBlockProfit
-        }
-      } else {
-        if (lastBlockProfit < 0) {
-          state.isAdjusted = true
-          state.lastCheckProfit = lastBlockProfit
-        } else {
-          state.lastCheckProfit = lastBlockProfit
-        }
-      }
-    }
-
-    // This ratio will be multiplied with base position cost at Exchange level
-    const adjustedBlocksCount = Array.from(this.blockAdjustmentStates.values()).filter(
-      (s) => s.isAdjusted && s.isEnabled,
-    ).length
-
-    return config.volume_factor * (1 + adjustedBlocksCount * blockAdjustmentRatio)
+    // Evaluate only this count's completed blocks on the caller's own tape.
+    // A prior call for another count or symbol must never affect the size.
+    if (!Number.isSafeInteger(blockSize) || blockSize < 1) return config.volume_factor
+    const end = pseudoPositions.length - pseudoPositions.length % blockSize
+    if (end < 2 * blockSize) return config.volume_factor
+    const current = pseudoPositions.slice(end - blockSize, end)
+    const previous = pseudoPositions.slice(end - 2 * blockSize, end - blockSize)
+    const supported = this.calculateAverageProfitFactor(previous) > 1 &&
+      this.calculateAverageProfitFactor(current) > 1
+    return config.volume_factor * (supported ? 1 + Math.max(0, blockAdjustmentRatio) : 1)
   }
 
   private applyDCAdjustment(positions: PseudoPosition[], currentVolumeFactor: number, dcaLevels: number): number {
-    const lossPositions = positions.filter((p) => p.profit_factor < 0)
-
-    if (lossPositions.length > 0) {
-      // Return ratio adjustment factor (not volume)
-      return currentVolumeFactor * (1 + lossPositions.length / positions.length)
+    if (!Number.isSafeInteger(dcaLevels) || dcaLevels < 1) return currentVolumeFactor
+    // Reduce exposure through a losing sequence, never compound losses.
+    let losses = 0
+    for (let i = positions.length - 1; i >= 0 && losses < dcaLevels; i--) {
+      if (this.signed(positions[i]) >= 0) break
+      losses++
     }
-
-    return currentVolumeFactor
+    return currentVolumeFactor / (1 + losses / dcaLevels)
   }
 
   private getAdjustmentSuffix(adjustments: AdjustmentType[]): string {
@@ -290,11 +242,69 @@ export class StrategyEngine {
     blockAutoDisableEnabled = true,
     blockAutoDisableComparisonWindow = 50,
   ): StrategyResult[] {
-    const strategies: StrategyResult[] = []
+    return Array.from(this.iterateStrategies(pseudoPositions, blockAdjustmentRatio))
+  }
 
-    const baseConfigs = this.generateBaseConfigurations()
+  // This method is for synthetic API previews only. Production iterators
+  // have no result limit and can release each configuration after use.
+  demoStrategies(positions: PseudoPosition[]): StrategyResult[] {
+    const preview: StrategyResult[] = []
+    for (const row of this.iterateStrategies(positions, 1, true)) {
+      preview.push(row)
+      if (preview.length === 150) break
+    }
+    return preview
+  }
 
-    baseConfigs.forEach((config) => {
+  // Never pool outcomes from different symbols, directions or indications. Index once
+  // so a history from a different bracket cannot qualify an unseen set.
+  *iterateStrategies(input: PseudoPosition[], blockAdjustmentRatio = 1, demo = false): Generator<StrategyResult> {
+    const relations = new Map<string, PseudoPosition[]>()
+    for (const p of input) {
+      if (p.status !== "closed") continue
+      const x = p as PseudoPosition & { side?: string; direction?: string; indication_config_id?: string }
+      const relation = demo ? "demo" : JSON.stringify([p.connection_id, p.symbol, x.side ?? x.direction,
+        p.indication_type, p.indication_range, p.indication_interval, p.indication_timeout, x.indication_config_id])
+      const rows = relations.get(relation) ?? []
+      rows.push(p)
+      relations.set(relation, rows)
+    }
+    if (!relations.size) relations.set("empty", [])
+    for (const [relation, rows] of relations) {
+      for (const result of this.evaluateRelation(rows, blockAdjustmentRatio, demo)) {
+        result.relationKey = relation
+        yield result
+      }
+    }
+  }
+
+  private *evaluateRelation(input: PseudoPosition[], blockAdjustmentRatio: number, demo: boolean): Generator<StrategyResult> {
+    const key = (x: StrategyConfig | PseudoPosition) => [
+      x.takeprofit_factor, Math.round(x.stoploss_ratio * 1e8),
+      ...(x.trailing_enabled ? [Math.round((x.trail_start ?? 0) * 1e8),
+        Math.round((x.trail_stop ?? 0) * 1e8)] : []),
+    ].join("/")
+    const configs = new Map(this.generateBaseConfigurations().map(c => [key(c), c] as const))
+    const histories = new Map<string, PseudoPosition[]>()
+    const seen = new Set<string>()
+    const closed: PseudoPosition[] = []
+    for (const p of input) {
+      if (p.status !== "closed" || seen.has(p.id)) continue
+      seen.add(p.id)
+      if (demo) { closed.push(p); continue }
+      const k = key(p)
+      if (!configs.has(k)) configs.set(k, {
+        takeprofit_factor: p.takeprofit_factor, stoploss_ratio: p.stoploss_ratio,
+        trailing_enabled: p.trailing_enabled, trail_start: p.trail_start, trail_stop: p.trail_stop,
+        last_positions_count: 8, main_positions_count: 3, volume_factor: 1,
+      })
+      const rows = histories.get(k) ?? []
+      rows.push(p)
+      histories.set(k, rows)
+    }
+    for (const [k, config] of configs) {
+      const pseudoPositions = demo ? closed : histories.get(k) ?? []
+      const strategies: StrategyResult[] = []
       strategies.push(this.calculateBaseStrategy(pseudoPositions, config, false))
       strategies.push(this.calculateMainStrategy(pseudoPositions, config, false))
       ;[2, 4].forEach((count) => {
@@ -343,22 +353,24 @@ export class StrategyEngine {
         },
       }
       strategies.push(this.calculateBaseStrategy(pseudoPositions, configWithBoth, true))
-    })
+      yield* strategies
+    }
+  }
 
-    return strategies.slice(0, 150)
+  private signed(position: PseudoPosition): number {
+    const row = position as PseudoPosition & { signedResultR?: number; costNormalizedReturn?: number }
+    return row.signedResultR ?? row.costNormalizedReturn ?? row.profit_factor
   }
 
   private calculateAverageProfitFactor(positions: PseudoPosition[]): number {
-    if (positions.length === 0) return 0
-    return positions.reduce((sum, p) => sum + p.profit_factor, 0) / positions.length
-  }
-
-  private groupPositionsIntoBlocks(positions: PseudoPosition[], blockSize: number): PseudoPosition[][] {
-    const blocks: PseudoPosition[][] = []
-    for (let i = 0; i < positions.length; i += blockSize) {
-      blocks.push(positions.slice(i, i + blockSize))
+    let gain = 0, loss = 0
+    for (const p of positions) {
+      const net = this.signed(p)
+      if (!Number.isFinite(net)) return 0
+      if (net > 0) gain += net
+      else loss -= net
     }
-    return blocks
+    return loss ? gain / loss : gain ? Infinity : 0
   }
 
   private calculateStrategyStats(positions: PseudoPosition[], config: StrategyConfig) {
@@ -366,7 +378,7 @@ export class StrategyEngine {
     const last20 = positions.slice(-20)
     const last50 = positions.slice(-50)
 
-    const winningPositions = positions.filter((p) => p.profit_factor > 0)
+    const winningPositions = positions.filter((p) => this.signed(p) > 0)
     const winRate = positions.length > 0 ? winningPositions.length / positions.length : 0
 
     const drawdownHours = this.calculateDrawdownHours(positions)
@@ -398,14 +410,14 @@ export class StrategyEngine {
     let currentDrawdownStart: Date | null = null
 
     positions.forEach((position) => {
-      if (position.profit_factor > maxProfit) {
-        maxProfit = position.profit_factor
+      if (this.signed(position) > maxProfit) {
+        maxProfit = this.signed(position)
         if (currentDrawdownStart) {
           const drawdownEnd = new Date(position.updated_at)
           drawdownHours += (drawdownEnd.getTime() - currentDrawdownStart.getTime()) / (1000 * 60 * 60)
           currentDrawdownStart = null
         }
-      } else if (position.profit_factor <= maxProfit && !currentDrawdownStart) {
+      } else if (this.signed(position) <= maxProfit && !currentDrawdownStart) {
         currentDrawdownStart = new Date(position.updated_at)
       }
     })
@@ -413,66 +425,16 @@ export class StrategyEngine {
     return drawdownHours
   }
 
-  private calculatePnLMoneySum(positions: PseudoPosition[]): number {
-    if (positions.length === 0) return 0
-    return positions.reduce((sum, p) => sum + p.profit_factor, 0)
-  }
-
-  private shouldDisableBlockStrategy(blockSize: number, positions: PseudoPosition[], comparisonWindow = 50): boolean {
-    const state = this.blockAdjustmentStates.get(blockSize)
-    if (!state) return false
-
-    const recentPositions = positions.slice(-comparisonWindow)
-    if (recentPositions.length < Math.min(20, comparisonWindow)) {
-      return false
-    }
-
-    const allBlocks = this.groupPositionsIntoBlocks(recentPositions, blockSize)
-    const completeBlocks = allBlocks.filter((block) => block.length === blockSize)
-
-    if (completeBlocks.length < 2) return false
-
-    const withBlockPnL: number[] = []
-    const withoutBlockPnL: number[] = []
-
-    completeBlocks.forEach((block, blockIndex) => {
-      const blockPnL = this.calculatePnLMoneySum(block)
-
-      if (blockIndex > 0) {
-        const previousBlockProfit = this.calculateAverageProfitFactor(completeBlocks[blockIndex - 1])
-        if (previousBlockProfit < 0) {
-          withBlockPnL.push(blockPnL)
-        } else {
-          withoutBlockPnL.push(blockPnL)
-        }
-      } else {
-        withoutBlockPnL.push(blockPnL)
-      }
-    })
-
-    if (withBlockPnL.length < 2 || withoutBlockPnL.length < 2) {
-      return false
-    }
-
-    const avgWithBlock = withBlockPnL.reduce((sum, pnl) => sum + pnl, 0) / withBlockPnL.length
-    const avgWithoutBlock = withoutBlockPnL.reduce((sum, pnl) => sum + pnl, 0) / withoutBlockPnL.length
-
-    console.log(
-      `[v0] Block size ${blockSize} comparison (last ${comparisonWindow} positions): WITH=${avgWithBlock.toFixed(4)}, WITHOUT=${avgWithoutBlock.toFixed(4)}`,
-    )
-
-    return avgWithBlock < avgWithoutBlock
-  }
-
   validateStrategyForTrading(strategy: StrategyResult): boolean {
-    return strategy.validation_state === "valid" && strategy.should_open_position && strategy.avg_profit_factor >= 0.4
+    return strategy.validation_state === "valid" && strategy.should_open_position && strategy.avg_profit_factor > 1
   }
 
   private generateBaseConfigurations(): StrategyConfig[] {
     const configs: StrategyConfig[] = []
 
     for (let tp = 2; tp <= 22; tp++) {
-      for (let sl = 0.2; sl <= 2.2; sl += 0.1) {
+      for (let tick = 2; tick <= 22; tick++) {
+        const sl = tick / 10
         configs.push({
           takeprofit_factor: tp,
           stoploss_ratio: sl,
@@ -498,6 +460,6 @@ export class StrategyEngine {
       }
     }
 
-    return configs.slice(0, 50)
+    return configs
   }
 }

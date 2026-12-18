@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, openSync, closeSync, writeFileSync, renameSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { signalProfile, observeMinute, directionFor } from './signals.mjs'
@@ -82,20 +82,20 @@ export function tapeFor(bars, config) {
   })
 }
 
-export function runTransfers(bars, symbol, evaluate = replayStages) {
-  if (bars.length !== 4320 || bars.some((b, i) => b.timestamp % 60000 ||
+export function* iterateTransfers(bars, symbol, evaluate = replayStages, configs = transfers) {
+  if (bars.length < 4320 || bars.some((b, i) => b.timestamp % 60000 ||
     (i && b.timestamp !== bars[i - 1].timestamp + 60000) ||
     ![b.timestamp, b.open, b.high, b.low, b.close, b.volume].every(Number.isFinite) ||
     b.volume < 0 || b.low <= 0 || b.high < Math.max(b.open, b.close) || b.low > Math.min(b.open, b.close)))
-    throw Error('Expected 72 hours of contiguous closed minutes')
-  const cache = new Map(), output = []
+    throw Error('Expected at least 72 hours of contiguous closed minutes')
+  const cache = new Map()
   let average = 0
   const atr = bars.map((b, i) => {
     const p = bars[i - 1]?.close ?? b.close
     const tr = Math.max(b.high - b.low, Math.abs(b.high - p), Math.abs(b.low - p))
     return average = i ? (13 * average + tr) / 14 : tr
   })
-  for (const [id, cfg] of transfers.entries()) {
+  for (const [id, cfg] of configs.entries()) {
     if (cfg.symbol && cfg.symbol !== symbol) continue
     const key = cfg.type + '/' + cfg.period
     if (!cache.has(key)) cache.set(key, tapeFor(bars, cfg))
@@ -121,16 +121,41 @@ export function runTransfers(bars, symbol, evaluate = replayStages) {
         }
       }
       const floor = { Micro: 1.05, Minimal: 1.08, Short: 1.12, short: 1.12, wide: 1.25, 'Low-Range': 1.05 }[cfg.range]
-      output.push({ id, symbol, cost, ...evaluate(tape, [0, 2880, 4320], cost, floor, undefined, { config: cfg, bars, atr }) })
+      yield { id, symbol, cost, ...evaluate(tape, [0, 2880, bars.length], cost, floor, undefined, { config: cfg, bars, atr }) }
     }
   }
-  return output
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [, , dir, output] = process.argv
+export function runTransfers(...args) {
+  return Array.from(iterateTransfers(...args))
+}
+
+// Keep only the current market and output row in memory. Publish only a
+// complete array so a failed run cannot replace a valid earlier result.
+export function writeTransfers(dir, output, evaluate = replayStages) {
   const files = readdirSync(dir).filter(x => x.endsWith('-USDT.json')).sort()
   if (!files.length) throw Error('No symbols')
-  const rows = files.flatMap(file => runTransfers(JSON.parse(readFileSync(join(dir, file))), file.slice(0, -5)))
-  writeFileSync(output, JSON.stringify(rows, (_, x) => x === Infinity ? 'Infinity' : x))
+  const temp = output + '.' + process.pid + '.tmp'
+  const fd = openSync(temp, 'wx')
+  try {
+    try {
+      writeFileSync(fd, '[')
+      let first = true
+      for (const file of files) {
+        const bars = JSON.parse(readFileSync(join(dir, file)))
+        for (const row of iterateTransfers(bars, file.slice(0, -5), evaluate)) {
+          writeFileSync(fd, (first ? '' : ',') + JSON.stringify(row, (_, v) => v === Infinity ? 'Infinity' : v))
+          first = false
+        }
+      }
+      writeFileSync(fd, ']')
+    } finally { closeSync(fd) }
+    renameSync(temp, output)
+  } catch (error) {
+    unlinkSync(temp)
+    throw error
+  }
 }
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  writeTransfers(process.argv[2], process.argv[3])

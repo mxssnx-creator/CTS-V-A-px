@@ -185,7 +185,7 @@ export class IndicationEngine {
       }
     }
 
-    return positions.slice(0, 250)
+    return positions
   }
 
   private createPseudoPosition(

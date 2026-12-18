@@ -1,8 +1,6 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { batch } from './batch.mjs'
-import { runTransfers } from './transfer.mjs'
+import { writeTransfers } from './transfer.mjs'
 
 const pf = (gain, loss) => loss ? gain / loss : gain ? Infinity : null
 export const policies = {
@@ -14,7 +12,8 @@ export const policies = {
 
 // Keep the original fixed exit. Add only after a completed adverse close, at
 // the following open inside the stop. Each leg contributes its own entry cost.
-export function dcaTrade(trade, cost, { config, bars, atr }) {
+export function dcaTrade(trade, cost, { config, bars, atr, dcaMode = "standard" }) {
+  if (!['standard', 'rebound'].includes(dcaMode)) throw Error('Unknown DCA mode')
   const [start, end, gross] = trade
   const side = config.side === 'long' ? 1 : -1
   const price = bars[start].open
@@ -27,8 +26,15 @@ export function dcaTrade(trade, cost, { config, bars, atr }) {
     const entry = bars[i].open
     const adverse = side * (1 - entry / price)
     if (side * (1 - bars[i - 1].close / price) < distance || adverse < distance || adverse >= sl) continue
-    total += 2.5 * side * (exit / entry - 1)
-    notional += 2.5
+    // Only add on a completed recovery candle while the next open is
+    // still inside the adverse band. Never enlarge the original stop.
+    const rebound = dcaMode === 'rebound'
+    if (rebound && (i < start + 2 ||
+      !(side * (bars[i - 1].close - bars[i - 2].close) > 0) ||
+      !(side * (entry - bars[i - 1].close) >= 0))) continue
+    const size = rebound ? .5 : 2.5
+    total += size * side * (exit / entry - 1)
+    notional += size
     legs++
   }
   return { trade: [start, end, total / notional], notional, legs }
@@ -119,9 +125,5 @@ export function study(tape, fold, cost, floor, policy, context) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [, , dir, output] = process.argv
-  const files = readdirSync(dir).filter(x => x.endsWith('-USDT.json')).sort()
-  if (!files.length) throw Error('No symbols')
-  const rows = files.flatMap(file =>
-    runTransfers(JSON.parse(readFileSync(join(dir, file))), file.slice(0, -5), study))
-  writeFileSync(output, JSON.stringify(rows, (_, x) => x === Infinity ? 'Infinity' : x))
+  writeTransfers(dir, output, study)
 }

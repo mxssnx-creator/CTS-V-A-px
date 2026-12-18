@@ -13,6 +13,10 @@ export function batch(tape, fold, cost, floor, policy = {}) {
   const { edge, split, trace = false } = policy
   if (edge && (!Number.isSafeInteger(edge.minSamples) || edge.minSamples < 1 ||
       !Number.isFinite(edge.minPf) || edge.minPf < 1)) throw Error('Invalid Edge settings')
+  const steps = policy.floorSteps ?? [0, 0, 0, 0]
+  if (!Array.isArray(steps) || steps.length !== 4 || steps[0] !== 0 ||
+      Array.from(steps).some((v,i) => !Number.isFinite(v) || (i && v < steps[i-1])))
+    throw Error('Invalid floor increments')
   const raw = tape.filter(x => x[1] < end)
   const values = raw.map(([entry, exit, gross], i) => {
     if (!Number.isSafeInteger(entry) || !Number.isSafeInteger(exit) || exit < entry ||
@@ -58,7 +62,7 @@ export function batch(tape, fold, cost, floor, policy = {}) {
             continue
           }
         }
-        matchGrid(grid, j, i => values[ids[j - 1 - i]], floor, (p, g, l) => {
+        matchGrid(grid, j, i => values[ids[j - 1 - i]], floor + steps[depth], (p, g, l) => {
           if (measured) {
             passed += weight
             gain += weight * Math.max(0, values[id])

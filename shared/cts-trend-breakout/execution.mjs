@@ -115,6 +115,20 @@ function factors(r) {
     const excess = total(trials) - Math.max(0, ...trials)
     if (excess > score) { score = excess; out.auto = out[k] }
   }
+  // Keep the validated entry. Only release more of the original budget
+  // on prior evidence. Never multiply allocations across relation scopes.
+  const stable = stats(a, 12, 1.05, .0002, true)
+  const recovery = out.axis4 && (out.axis8 || out.axis12)
+  out.axisReserve = out.reserve * (recovery ? 1 : stable ? .75 : .35)
+  let support = 0
+  for (let n = 1; n <= 6; n++) {
+    // Each count compares two disjoint complete blocks of its own width.
+    const ok = stats(a, n, 1.05) && stats(a.slice(0, -n), n, 1.05)
+    if (ok) support++
+    out['blockReserve' + n] = out.reserve * (stable && ok ? 1 : ok ? .65 : .35)
+  }
+  out.dcaReserve = out.reserve * (stable && support >= 3 ? 1 : stable ? .5 : .2)
+  out.balanced = (out.axisReserve + out.blockReserve3 + out.dcaReserve) / 3
   return Object.freeze(out)
 }
 
@@ -147,7 +161,7 @@ export class Relations {
         if (!steps.has(snapshot.step)) steps.set(snapshot.step, [])
         steps.get(snapshot.step).push(x)
         for (const [k, size] of Object.entries(snapshot.factors)) {
-          if (k === 'auto' || !size) continue
+          if (k === 'auto' || k.includes('Reserve') || k === 'balanced' || !size) continue
           if (!trials.has(k)) trials.set(k, [])
           trials.get(k).push(x * size)
         }
@@ -218,6 +232,7 @@ export class ExecutionMirror {
   #open = new Map()
   #lastId = -1
   #book = new FillBook()
+  #flow = { validated: 0, rejected: 0, intents: 0, cancelled: 0, confirmed: 0 }
   #scores = { shadow: [0, 0, 0], executed: [0, 0, 0], live: [0, 0, 0] }
   #policy
   constructor({ check, scope = 'set', sizing = 'reserve', settled = 'reference' }) {
@@ -246,7 +261,9 @@ export class ExecutionMirror {
     const accepted = decision[check] && size > 0
     this.#lastId = id
     this.#open.set(id, { snapshots, gate: state.gate, decision, accepted, size, performance, snapshot })
-    if (!accepted) return null
+    this.#flow.validated++
+    if (!accepted) { this.#flow.rejected++; return null }
+    this.#flow.intents++
     this.#book.open(id, meta.side)
     return Object.freeze({ id, symbol: meta.symbol, side: meta.side, volume: size, check, scope, sizing, settled })
   }
@@ -278,10 +295,18 @@ export class ExecutionMirror {
   }
   venueFill(id, fill) {
     const result = this.#book.fill(id, fill)
-    if (result) this.#score('live', result.net * result.notional)
+    if (result) {
+      this.#flow.confirmed++
+      this.#score('live', result.net * result.notional)
+    }
     return result
   }
-  cancelUnfilled(id) { return this.#book.cancelUnfilled(id) }
+  cancelUnfilled(id) {
+    if (!this.#book.cancelUnfilled(id)) return false
+    this.#flow.cancelled++
+    return true
+  }
+  flow() { return { ...this.#flow, outstanding: this.#book.active } }
   report() {
     return Object.fromEntries(Object.entries(this.#scores).map(([k, [closed, gain, loss]]) =>
       [k, { closed, gain, loss, pf: loss ? gain / loss : gain ? Infinity : null }]))
@@ -296,7 +321,13 @@ export class ExecutionPipeline {
   #mirror
   #id = 0
   #edge
+  #steps
   constructor(policy, edge = { minSamples: 12, minPf: 1.1 }) {
+    const steps = policy.floorSteps ?? [0, 0, 0, 0]
+    if (!Array.isArray(steps) || steps.length !== 4 || steps[0] !== 0 ||
+        Array.from(steps).some((v,i) => !Number.isFinite(v) || (i && v < steps[i-1])))
+      throw Error('Expected four nondecreasing floor increments starting at zero')
+    this.#steps = [...steps]
     this.#mirror = new ExecutionMirror(policy)
     this.#edge = edge && { ...edge }
   }
@@ -305,13 +336,13 @@ export class ExecutionPipeline {
     if (!(Number.isFinite(volume) && volume > 0 && volume <= Number.MAX_VALUE / 2))
       throw Error('Invalid volume')
     if (!this.#books.has(key)) this.#books.set(key,
-      { floor, book: new StageBook(Array(4).fill(floor), this.#edge) })
+      { floor, book: new StageBook(this.#steps.map(step => floor + step), this.#edge) })
     const state = this.#books.get(key)
     if (state.floor !== floor) throw Error('Use a new set after a floor change')
     const id = ++this.#id
     const counts = state.book.open(id)
     this.#positions.set(id, state.book)
-    const intent = this.#mirror.admit({ id, meta, floor, volume, context, validated: counts[3] > 0 })
+    const intent = this.#mirror.admit({ id, meta, floor: floor + this.#steps[3], volume, context, validated: counts[3] > 0 })
     return { id, counts, intent }
   }
   settleBatch(closes) {
@@ -327,6 +358,6 @@ export class ExecutionPipeline {
   cancelUnfilled(id) { return this.#mirror.cancelUnfilled(id) }
   report(meta) {
     return { stages: this.#books.get(keys(meta)[0])?.book.report() ?? null,
-      account: this.#mirror.report(), openShadow: this.#positions.size }
+      account: this.#mirror.report(), flow: this.#mirror.flow(), openShadow: this.#positions.size }
   }
 }
