@@ -48,7 +48,8 @@ export function matchGrid(grid, count, read, floor, accept, clock = new Map(), r
   function block(offset, signed) {
     if (!signed) return zero
     const key = offset * 128 + signed
-    if (memo.has(key)) return memo.get(key)
+    const cached = memo.get(key)
+    if (cached !== undefined) return cached
     let g = 0, l = 0
     for (let i = offset; i < offset + Math.abs(signed); i++) {
       const net = signed < 0 ? -read(i) : read(i)
@@ -78,9 +79,14 @@ export function matchGrid(grid, count, read, floor, accept, clock = new Map(), r
       if (count < offset) continue
       const b = block(n, short)
       if (!b) continue
+      // Adjacent Pause variants have identical evidence but separate clocks.
+      let priorLong = -1, c
       for (const p of lanes) {
         if (count < offset + p.long) break
-        const c = block(offset, p.long)
+        if (p.long !== priorLong) {
+          priorLong = p.long
+          c = block(offset, p.long)
+        }
         if (!c) continue
         if (pause) {
           const prior = clock.get(p)
@@ -219,10 +225,14 @@ export class StageBook {
       }
       const pending = new Set(node.pending)
       pending.delete(id)
+      // Copy once: a sibling may still reference the old snapshot.
+      const history = new Array(Math.min(retention[depth], node.history.length + 1))
+      history[0] = net
+      for (let i = 1; i < history.length; i++) history[i] = node.history[i - 1]
       const next = { pending, clock: node.clock,
         runStart: Math.sign(net) === Math.sign(node.history[0]) ? node.runStart : node.samples,
         samples: node.samples + 1,
-        gp: node.gp + Math.max(net, 0), gl: node.gl + Math.max(-net, 0), history: [net, ...node.history.slice(0, retention[depth] - 1)],
+        gp: node.gp + Math.max(net, 0), gl: node.gl + Math.max(-net, 0), history,
         groups: node.groups.map(g => g.child.pending.has(id)
           ? { keys: g.keys, child: settle(g.child, depth + 1) } : g) }
       // With no Relate overlay there is no state below Final. Equal settled
