@@ -20,6 +20,7 @@ interface SetEvaluationMetrics {
 
 export class PresetSetEvaluator {
   private evaluationInterval: NodeJS.Timeout | null = null
+  private evaluating = false
   private isRunning = false
 
   start() {
@@ -40,6 +41,9 @@ export class PresetSetEvaluator {
   }
 
   private async evaluateAllSets() {
+    // A slow Redis pass may span another timer tick.
+    if (this.evaluating) return
+    this.evaluating = true
     try {
       await initRedis()
       const client = getRedisClient()
@@ -59,6 +63,8 @@ export class PresetSetEvaluator {
       console.log(`[v0] Completed evaluation of ${evaluated} Sets`)
     } catch (error) {
       console.error("[v0] Error during Set evaluation:", error)
+    } finally {
+      this.evaluating = false
     }
   }
 
@@ -72,21 +78,23 @@ export class PresetSetEvaluator {
 
     // Get pseudo positions for this set's indication type
     const positionIds = await client.smembers(`pseudo_positions:set:${setId}`)
-    const positions: any[] = []
+    const positions: { position: any; timestamp: number }[] = []
 
     for (const posId of positionIds) {
       const pos = await getSettings(`pseudo_position:${posId}`)
       if (pos && pos.indication_type === set.indication_type) {
-        positions.push(pos)
+        positions.push({ position: pos, timestamp: new Date(pos.created_at || 0).getTime() })
       }
     }
 
     // Sort by created_at DESC
-    positions.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+    positions.sort((a, b) => b.timestamp - a.timestamp)
 
     // Group by symbol
     const symbolPositions = new Map<string, any[]>()
-    for (const pos of positions) {
+    let overallSum = 0
+    for (const { position: pos } of positions) {
+      overallSum += pos.profit_factor || 0
       if (!symbolPositions.has(pos.symbol)) symbolPositions.set(pos.symbol, [])
       symbolPositions.get(pos.symbol)!.push(pos)
     }
@@ -103,11 +111,14 @@ export class PresetSetEvaluator {
         continue
       }
 
-      const allPF = symPositions.map((p: any) => p.profit_factor || 0)
-      const recentPF = lastNPositions.map((p: any) => p.profit_factor || 0)
-
-      const avgProfitFactor = allPF.reduce((a: number, b: number) => a + b, 0) / allPF.length
-      const recentAvgProfitFactor = recentPF.reduce((a: number, b: number) => a + b, 0) / recentPF.length
+      let total = 0, recent = 0
+      for (let i = 0; i < totalPositions; i++) {
+        const pf = symPositions[i].profit_factor || 0
+        total += pf
+        if (i < lastNPositions.length) recent += pf
+      }
+      const avgProfitFactor = total / totalPositions
+      const recentAvgProfitFactor = recent / lastNPositions.length
 
       const shouldDisable = recentAvgProfitFactor < minProfitFactor
       symbolStats.set(symbol, { totalPositions, lastNPositions: lastNPositions.length, avgProfitFactor, recentAvgProfitFactor, shouldDisable })
@@ -118,8 +129,7 @@ export class PresetSetEvaluator {
       }
     }
 
-    const allPF = positions.map((p: any) => p.profit_factor || 0)
-    const overallProfitFactor = allPF.length > 0 ? allPF.reduce((a: number, b: number) => a + b, 0) / allPF.length : 0
+    const overallProfitFactor = positions.length ? overallSum / positions.length : 0
 
     if (shouldDisableSet) {
       console.log(`[v0] Auto-disabling Set ${set.name} due to underperformance`)
